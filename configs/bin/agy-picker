@@ -120,6 +120,21 @@ def _launch_session(cid: str, cwd: str, source: str, ask_home: Path, *, dry_run:
     return 0
 
 
+def _delete_session(cid: str, source: str, ask_home: Path, *, dry_run: bool = False) -> int:
+    if cid == "__new__":
+        return 0
+    agy_bin = shutil.which("agy") or "agy"
+    cmd = [agy_bin, "conversations", "clean", "--yes", cid]
+    if dry_run:
+        prefix = f"HOME={ask_home} " if source == "ask" else ""
+        print(f"{prefix}{' '.join(cmd)}")
+        return 0
+    run_env = dict(os.environ)
+    if source == "ask":
+        run_env["HOME"] = str(ask_home)
+    return subprocess.run(cmd, env=run_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agy-picker", description="Pick an agy CLI conversation via rofi (tabbed agy | ask modes) and launch it in Ghostty.")
     parser.add_argument("--ask", action="store_true", help="Target isolated ask-home rolling sessions")
@@ -144,9 +159,17 @@ def main(argv: list[str] | None = None) -> int:
             info = os.environ.get("ROFI_INFO", "").strip()
             parts = info.split("\t")
             if len(parts) >= 3:
-                return _launch_session(parts[0], parts[1], parts[2], ask_home, dry_run=args.dry_run)
-            return 0
+                retv = os.environ.get("ROFI_RETV", "1").strip()
+                if retv == "10":
+                    rc = _delete_session(parts[0], parts[2], ask_home, dry_run=args.dry_run)
+                    if args.dry_run:
+                        return rc
+                else:
+                    return _launch_session(parts[0], parts[1], parts[2], ask_home, dry_run=args.dry_run)
+            else:
+                return 0
         print(f"\x00prompt\x1f{prompt_label}> ")
+        print("\x00message\x1fEnter: open  ·  Alt+D: delete")
         print(f"[NEW] Start new session\x00info\x1f__new__\t{Path.home()}\t{source}")
         for item in load_conversations(cli_dir, limit=args.limit, source=source):
             display = item["display"].removeprefix("[ask] ")
@@ -177,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
         initial_mode,
         "-modi",
         modi,
+        "-kb-custom-1",
+        "Alt+d",
         "-i",
         "-theme-str",
         "window { width: 820px; }",

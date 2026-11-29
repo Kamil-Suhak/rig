@@ -207,6 +207,25 @@ def remove_agy_conversation(cli_dir: Path, conv_ids: set[str]) -> None:
     """Clean up ephemeral agy conversation files and summaries DB entries."""
     if not conv_ids:
         return
+
+    agy_bin = shutil.which("agy")
+    if (
+        agy_bin
+        and not os.environ.get("RIG_AGY_CLI_DIR")
+        and cli_dir.name == "antigravity-cli"
+        and cli_dir.parent.name == ".gemini"
+    ):
+        clean_env = dict(os.environ)
+        clean_env["HOME"] = str(cli_dir.parent.parent)
+        res = subprocess.run(
+            [agy_bin, "conversations", "clean", "--yes", *sorted(conv_ids)],
+            env=clean_env,
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return
+
     conv_dir = cli_dir / "conversations"
     brain_dir = cli_dir / "brain"
     for cid in conv_ids:

@@ -26,8 +26,8 @@
 hl.monitor({
     output   = "eDP-1",
     mode     = "1920x1080@60",
-    position = "384x1152",
-    scale    = 1.5,
+    position = "304x1152",
+    scale    = 1.333333,
 })
 hl.monitor({
     output   = "HDMI-A-1",

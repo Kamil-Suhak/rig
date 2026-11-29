@@ -7,12 +7,14 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import pwd
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.request
 import zipfile
@@ -1376,30 +1378,51 @@ class RigApp:
         else:
             badge("WARN", "yellow", f"chsh failed; run 'chsh -s {zsh_bin}' manually.")
 
-    def _build_pty_ring(self) -> None:
-        crate_dir = SCRIPT_DIR / "tools" / "pty-ring"
-        target_bin = self.home_dir / ".local" / "bin" / "pty-ring"
-        if not (crate_dir / "Cargo.toml").is_file():
-            return
-        if target_bin.is_file() and not self.args.force:
-            badge("OK", "green", f"pty-ring is already installed at {target_bin}.")
-            return
-        cargo = shutil.which("cargo")
-        if not cargo:
-            badge("SKIP", "darkgray", "cargo not found on PATH; skipping pty-ring build.")
-            return
+    def _install_github_tools(self) -> None:
+        local_bin = self.home_dir / ".local" / "bin"
+        pty_ring_bin = local_bin / "pty-ring"
+        pty_ring_zsh = self.home_dir / ".local" / "share" / "pty-ring" / "init.zsh"
+        clipcmp_bin = local_bin / "clipcmp"
+
         if self.args.what_if:
-            badge("WHAT-IF", "cyan", f"Would build {crate_dir} and install to {target_bin}")
+            badge("WHAT-IF", "cyan", f"Would install pty-ring -> {pty_ring_bin} and clipcmp -> {clipcmp_bin} from GitHub Releases")
             return
-        badge("BUILD", "cyan", "Building pty-ring release binary...")
-        res = subprocess.run([cargo, "build", "--release"], cwd=str(crate_dir), check=False)
-        built = crate_dir / "target" / "release" / "pty-ring"
-        if res.returncode == 0 and built.is_file():
-            target_bin.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["install", "-m", "755", str(built), str(target_bin)], check=True)
-            badge("APPLIED", "green", f"Installed pty-ring -> {target_bin}")
+
+        local_bin.mkdir(parents=True, exist_ok=True)
+        if not clipcmp_bin.is_file() or self.args.force:
+            url = "https://raw.githubusercontent.com/Kamil-Suhak/clipcmp/v0.1.0/clipcmp"
+            try:
+                urllib.request.urlretrieve(url, str(clipcmp_bin))
+                clipcmp_bin.chmod(0o755)
+                badge("APPLIED", "green", f"Installed clipcmp -> {clipcmp_bin}")
+            except Exception as exc:
+                badge("WARN", "yellow", f"Failed to download clipcmp: {exc}")
         else:
-            badge("WARN", "yellow", "pty-ring build failed; Ghostty will fall back to plain zsh.")
+            badge("OK", "green", f"clipcmp is already installed at {clipcmp_bin}.")
+
+        if platform.machine() == "x86_64" and (not pty_ring_bin.is_file() or not pty_ring_zsh.is_file() or self.args.force):
+            tar_url = "https://github.com/Kamil-Suhak/pty-ring/releases/download/v0.1.0/pty-ring-0.1.0-linux-x86_64.tar.gz"
+            try:
+                with tempfile.TemporaryDirectory(prefix="rig-pty-ring-") as tmp:
+                    tar_path = Path(tmp) / "pty-ring.tar.gz"
+                    urllib.request.urlretrieve(tar_url, str(tar_path))
+                    with tarfile.open(tar_path, "r:gz") as tf:
+                        tf.extractall(tmp)
+                    extracted_bin = Path(tmp) / "pty-ring"
+                    extracted_zsh = Path(tmp) / "init.zsh"
+                    if extracted_bin.is_file():
+                        staging = pty_ring_bin.with_name(".pty-ring.tmp")
+                        shutil.copy2(extracted_bin, staging)
+                        staging.chmod(0o755)
+                        os.replace(staging, pty_ring_bin)
+                    if extracted_zsh.is_file():
+                        pty_ring_zsh.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(extracted_zsh, pty_ring_zsh)
+                badge("APPLIED", "green", f"Installed pty-ring -> {pty_ring_bin}")
+            except Exception as exc:
+                badge("WARN", "yellow", f"Failed to install pty-ring release tarball: {exc}")
+        elif pty_ring_bin.is_file():
+            badge("OK", "green", f"pty-ring is already installed at {pty_ring_bin}.")
 
     def cmd_setup(self) -> int:
         mode = self.resolve_app_mode()
@@ -1412,7 +1435,7 @@ class RigApp:
         self._configure_git_identity()
         self._configure_project_roots()
         self._configure_default_shell()
-        self._build_pty_ring()
+        self._install_github_tools()
         print(ctext("\nMachine setup complete!\n", "green"))
         return 0
 

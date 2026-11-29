@@ -120,7 +120,6 @@ class TestSyntaxAndMetadata(unittest.TestCase):
             BIN_DIR / "st",
             BIN_DIR / "unpushed",
             BIN_DIR / "git-rig-diff",
-            BIN_DIR / "cmp",
             BIN_DIR / "jwt",
             BIN_DIR / "decide",
             BIN_DIR / "ask-helper",
@@ -462,34 +461,6 @@ class TestGitHelpers(unittest.TestCase):
 
 
 class TestClipboardJwtAndDecide(unittest.TestCase):
-    def test_cmp_files_and_clipboard(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            p = Path(tmp)
-            f1 = p / "a.txt"
-            f2 = p / "b.txt"
-            f_crlf = p / "crlf.txt"
-            clip = p / "clipboard.txt"
-
-            f1.write_text("line1\nline2\n", encoding="utf-8", newline="\n")
-            f2.write_text("line1\nline2\n", encoding="utf-8", newline="\n")
-            f_crlf.write_bytes(b"line1\r\nline2\r\n")
-            clip.write_text("line1\nchanged\n", encoding="utf-8", newline="\n")
-
-            env = {"RIG_CLIPBOARD_FILE": str(clip)}
-
-            self.assertEqual(run_cli(BIN_DIR / "cmp", [str(f1), str(f2)], env=env).returncode, 0)
-
-            res_crlf = run_cli(BIN_DIR / "cmp", [str(f1), str(f_crlf)], env=env)
-            self.assertEqual(res_crlf.returncode, 1)
-            self.assertIn("CRLF vs LF mismatch", res_crlf.stdout)
-
-            res_ws = run_cli(BIN_DIR / "cmp", [str(f1), str(f_crlf), "-IgnoreWhitespace"], env=env)
-            self.assertEqual(res_ws.returncode, 0)
-
-            res_clip = run_cli(BIN_DIR / "cmp", [str(f1)], env=env)
-            self.assertEqual(res_clip.returncode, 1)
-            self.assertIn("Difference", res_clip.stdout)
-
     def test_jwt_arg_stdin_and_clipboard(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             clip = Path(tmp) / "clip.txt"

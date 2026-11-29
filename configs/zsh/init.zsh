@@ -162,9 +162,9 @@ EOF
     printf 'Activated %s (%s)\n' "$env_dir" "$("$RIG_PYTHON" --version 2>&1)"
 }
 
-# @cmd: cmp — Compare two files, file vs clipboard, or two consecutive clipboard copies
+# @cmd: cmp — Compare two files, file vs clipboard, or two consecutive clipboard copies (via clipcmp)
 cmp() {
-    "${RIG_PYTHON:-python3}" "$RIG_ROOT/configs/bin/cmp" "$@"
+    clipcmp "$@"
 }
 
 # @cmd: jwt — Decode JWT header, payload, and expiration from arg, stdin, or clipboard
@@ -229,11 +229,11 @@ if [ -n "${ZSH_VERSION:-}" ]; then
     if [[ -o interactive ]]; then
         if [ -z "${PTY_RING_SOCK:-}" ] && [ -z "${RIG_NO_PTY_RING_EXEC:-}" ] && \
            { [ -n "${WSL_DISTRO_NAME:-}" ] || [ -n "${WSL_INTEROP:-}" ]; } && \
-           [ -x "$HOME/.local/bin/pty-ring" ]; then
+           command -v pty-ring >/dev/null 2>&1; then
             if [[ -o login ]]; then
-                exec "$HOME/.local/bin/pty-ring" /usr/bin/zsh -l
+                exec pty-ring /usr/bin/zsh -l
             else
-                exec "$HOME/.local/bin/pty-ring" /usr/bin/zsh
+                exec pty-ring /usr/bin/zsh
             fi
         fi
         HIST_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/zsh"
@@ -289,28 +289,17 @@ if [ -n "${ZSH_VERSION:-}" ]; then
             _rig_has_ghostty_osc133=1
         fi
 
-        if [ -n "${PTY_RING_SOCK:-}" ]; then
+        _rig_pty_ring_zsh="${XDG_DATA_HOME:-$HOME/.local/share}/pty-ring/init.zsh"
+        if [ -f "$_rig_pty_ring_zsh" ]; then
+            . "$_rig_pty_ring_zsh"
+        fi
+        unset _rig_pty_ring_zsh
+        if [ -n "${PTY_RING_SOCK:-}" ] && [ "$_rig_has_ghostty_osc133" -eq 0 ]; then
             _rig_pty_ring_precmd() {
-                local rc=$?
-                if [ "$_rig_has_ghostty_osc133" -eq 0 ]; then
-                    printf '\e]133;D;%s\a\e]133;A\a' "$rc"
-                fi
+                printf '\e]133;D;%s\a\e]133;A\a' "$?"
             }
-            _rig_pty_ring_preexec() {
-                local LC_ALL=C
-                local i hex="" cwd_hex="" h=""
-                for (( i = 1; i <= ${#1}; i++ )); do
-                    printf -v h '%02x' "'${1[i]}"
-                    hex+="$h"
-                done
-                for (( i = 1; i <= ${#PWD}; i++ )); do
-                    printf -v h '%02x' "'${PWD[i]}"
-                    cwd_hex+="$h"
-                done
-                printf '\e]777;pty-ring-cmd;%s\a\e]777;pty-ring-cwd;%s\a' "$hex" "$cwd_hex"
-                if [ "$_rig_has_ghostty_osc133" -eq 0 ]; then
-                    printf '\e]133;C\a'
-                fi
+            _rig_pty_ring_preexec_osc133() {
+                printf '\e]133;C\a'
             }
             if [ -n "${precmd_functions+x}" ]; then
                 precmd_functions=(_rig_pty_ring_precmd "${precmd_functions[@]}")
@@ -318,9 +307,9 @@ if [ -n "${ZSH_VERSION:-}" ]; then
                 precmd_functions=(_rig_pty_ring_precmd)
             fi
             if [ -n "${preexec_functions+x}" ]; then
-                preexec_functions+=(_rig_pty_ring_preexec)
+                preexec_functions+=(_rig_pty_ring_preexec_osc133)
             else
-                preexec_functions=(_rig_pty_ring_preexec)
+                preexec_functions=(_rig_pty_ring_preexec_osc133)
             fi
         fi
 

@@ -1,6 +1,6 @@
 local terminal = "ghostty"
 local fileManager = "ghostty -e yazi"
-local menu = "~/.config/hypr/scripts/rofi-toggle.sh -show drun"
+local menu = "qs ipc call dock openCmd '#'"
 
 ---------------------
 
@@ -13,23 +13,23 @@ local closeWindowBind = hl.bind(mainMod .. " + X", hl.dsp.window.close()) -- Clo
 -- closeWindowBind:set_enabled(false)
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(fileManager)) -- Open file manager (Yazi)
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" })) -- Toggle floating window
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu)) -- App launcher (Rofi)
-hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock")) -- Lock screen
+hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu)) -- App launcher in CommandDock (Quickshell)
+hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bottom CommandDock (Quickshell)
+hl.bind(mainMod .. " + equal", hl.dsp.exec_cmd("qs ipc call math toggle")) -- Math doodle scratchpad (Quickshell)
+hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs ipc call overview toggle")) -- Live workspace overview (Quickshell)
+hl.bind("ALT + Space", hl.dsp.exec_cmd("qs ipc call briefing toggle")) -- News briefing popover (Quickshell)
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("qs ipc call lock lock")) -- Lock screen (Quickshell)
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo()) -- Toggle pseudotile
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit")) -- Toggle split orientation (dwindle)
 
--- Apps & pickers
+-- Apps & quick actions
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("ghostty -e agy -c")) -- Resume latest Antigravity CLI session
-hl.bind(mainMod .. " + CTRL + A", hl.dsp.exec_cmd("~/code/projects/rig/configs/bin/agy-picker")) -- Pick Antigravity CLI / ask session
-hl.bind(mainMod .. " + CTRL + W", hl.dsp.exec_cmd("~/code/projects/rig/configs/bin/workset-picker")) -- Pick workset (Enter: open, Alt+G: GitHub)
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("brave")) -- Open Brave browser
 hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code")) -- Open VS Code (default profile)
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("obsidian")) -- Open Obsidian
-hl.bind(mainMod .. " + CTRL + C", hl.dsp.exec_cmd("~/.config/hypr/scripts/code-picker.sh")) -- Pick VS Code profile
 hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("ghostty --class=com.spotatui.scratch -e spotatui")) -- Open Spotatui in scratchpad
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("~/.config/hypr/scripts/quick-note.sh")) -- Quick-save raw Obsidian note
-hl.bind(mainMod .. " + CTRL + N", hl.dsp.exec_cmd("~/.config/hypr/scripts/note-picker.sh")) -- Pick raw Obsidian note
-hl.bind(mainMod .. " + H", hl.dsp.exec_cmd("~/.config/hypr/scripts/keybinds-help.sh")) -- Show keybinds helper
+hl.bind(mainMod .. " + H", hl.dsp.exec_cmd("qs ipc call keybinds toggle")) -- Show keybinds cheat sheet (Quickshell)
 hl.window_rule({ name = "spotatui-scratch", workspace = "special:magic", match = { class = "^(com\\.spotatui\\.scratch)$" } })
 
 -- Power menu
@@ -39,8 +39,7 @@ hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("~/.config/hypr/scripts/powermen
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.config/hypr/scripts/screenshot.sh")) -- Area screenshot (save + copy path & image)
 hl.bind(mainMod .. " + CTRL + SHIFT + S", hl.dsp.exec_cmd("mkdir -p ~/Pictures/Screenshots && grim -g \"$(slurp)\" - | satty -f - --output-filename ~/Pictures/Screenshots/screenshot-$(date +%Y%m%d-%H%M%S).png")) -- Area screenshot + annotate in Satty
 hl.window_rule({ name = "float-satty", float = true, match = { class = "^(com\\.gabm\\.satty)$" } })
-hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("ghostty --class=com.clipse.float -e clipse")) -- Clipboard history (Clipse)
-hl.window_rule({ name = "float-clipse", float = true, match = { class = "^(com\\.clipse\\.float)$" } })
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("qs ipc call dock openCmd '/cb'")) -- Clipboard history in CommandDock (Quickshell)
 hl.window_rule({ name = "float-pavucontrol", float = true, size = "780 520", center = true, match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$" } })
 hl.window_rule({ name = "float-audio-tui", float = true, size = "780 500", center = true, match = { class = "^(com\\.audio\\.tui)$" } })
 
@@ -79,20 +78,21 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true }) -- 
 -- Floating TUI windows
 hl.window_rule({ name = "float-bluetui", float = true, match = { class = "^(com\\.bluetui\\.float)$" } })
 
--- Laptop multimedia keys for volume and LCD brightness (with swayosd OSD)
-hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume raise"),       { locked = true, repeating = true }) -- Volume up
-hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("swayosd-client --output-volume lower"),       { locked = true, repeating = true }) -- Volume down
-hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), { locked = true, repeating = true }) -- Mute audio
-hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle"),  { locked = true, repeating = true }) -- Mute microphone
-hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("swayosd-client --brightness raise"),          { locked = true, repeating = true }) -- Brightness up
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("swayosd-client --brightness lower"),          { locked = true, repeating = true }) -- Brightness down
+-- Laptop multimedia keys for volume and LCD brightness (with Quickshell OSD)
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true }) -- Volume up
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),        { locked = true, repeating = true }) -- Volume down
+hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),       { locked = true, repeating = true }) -- Mute audio
+hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),     { locked = true, repeating = true }) -- Mute microphone
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("brightnessctl set 5%+ && qs ipc call osd brightness"),   { locked = true, repeating = true }) -- Brightness up
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%- && qs ipc call osd brightness"),   { locked = true, repeating = true }) -- Brightness down
+hl.bind("XF86KbdLightOnOff",     hl.dsp.exec_cmd("qs ipc call osd kbdBrightness"),                                       { locked = true }) -- Keyboard backlight cycle OSD
 
 -- Clamshell / lid switch handling
 hl.bind("switch:on:Lid Switch",  hl.dsp.exec_cmd("~/.config/hypr/scripts/lid-switch.sh close"), { locked = true })
 hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("~/.config/hypr/scripts/lid-switch.sh open"),  { locked = true })
 
 -- Media playback
-hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true }) -- Next track
-hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true }) -- Play/pause media
-hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = true }) -- Play/pause media
-hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true }) -- Previous track
+hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next && qs ipc call osd media next"),         { locked = true }) -- Next track
+hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause && qs ipc call osd media toggle"), { locked = true }) -- Play/pause media
+hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause && qs ipc call osd media toggle"), { locked = true }) -- Play/pause media
+hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous && qs ipc call osd media prev"),     { locked = true }) -- Previous track

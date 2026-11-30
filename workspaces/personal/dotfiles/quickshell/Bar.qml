@@ -117,7 +117,44 @@ Scope {
     }
 
     PwObjectTracker {
-        objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
+        objects: {
+            var arr = []
+            if (Pipewire.defaultAudioSink) arr.push(Pipewire.defaultAudioSink)
+            if (Pipewire.defaultAudioSource) arr.push(Pipewire.defaultAudioSource)
+            return arr
+        }
+    }
+
+    property bool micActive: false
+
+    Process {
+        id: micProc
+        command: ["pactl", "-f", "json", "list", "source-outputs"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var list = JSON.parse(this.text || "[]")
+                    var active = false
+                    for (var i = 0; i < list.length; i++) {
+                        if (!list[i].corked) {
+                            active = true
+                            break
+                        }
+                    }
+                    barScope.micActive = active
+                } catch (e) {
+                    barScope.micActive = false
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 2000
+        running: true
+        repeat: true
+        onTriggered: micProc.running = true
     }
 
     SystemClock {
@@ -507,6 +544,57 @@ Scope {
                             onClicked: {
                                 barScope.positionPopover("wifi", netBtn, barWin)
                                 barScope.togglePopover("wifi")
+                            }
+                        }
+                    }
+
+                    // Active Mic Indicator (visible only when an app is recording)
+                    Rectangle {
+                        id: micBtn
+                        readonly property var src: Pipewire.defaultAudioSource
+                        readonly property bool srcMuted: src && src.audio ? src.audio.muted : false
+                        visible: barScope.micActive
+                        implicitHeight: 26
+                        implicitWidth: visible ? (micRow.implicitWidth + 14) : 0
+                        radius: Theme.radiusPill
+                        color: micMouse.containsMouse ? Theme.bgHover : (srcMuted ? "#26e5c07b" : "#2ef7768e")
+                        border.width: 1
+                        border.color: srcMuted ? Theme.amber : Theme.coral
+
+                        RowLayout {
+                            id: micRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text {
+                                text: micBtn.srcMuted ? "󰍭" : "󰍬"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeIcon
+                                color: micBtn.srcMuted ? Theme.amber : Theme.coral
+                                SequentialAnimation on opacity {
+                                    running: barScope.micActive && !micBtn.srcMuted
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 1.0; to: 0.45; duration: 750; easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: 0.45; to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                                }
+                            }
+                            Text {
+                                visible: !barWin.compact
+                                text: micBtn.srcMuted ? "MUTED" : "LIVE"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: micBtn.srcMuted ? Theme.amber : Theme.coral
+                            }
+                        }
+                        MouseArea {
+                            id: micMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (micBtn.src && micBtn.src.audio) {
+                                    micBtn.src.audio.muted = !micBtn.src.audio.muted
+                                }
                             }
                         }
                     }

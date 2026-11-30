@@ -56,10 +56,11 @@ PanelWindow {
         scale: root.open ? 1.0 : 0.96
         transformOrigin: Item.TopRight
 
-        Behavior on width { NumberAnimation { duration: Theme.animSpring; easing.type: Easing.OutQuint } }
-        Behavior on height { NumberAnimation { duration: Theme.animSpring; easing.type: Easing.OutQuint } }
-        Behavior on opacity { NumberAnimation { duration: Theme.animSpring; easing.type: Easing.OutQuint } }
-        Behavior on scale { NumberAnimation { duration: Theme.animSpring; easing.type: Easing.OutQuint } }
+        Behavior on anchors.rightMargin { SpringAnimation { spring: 4.5; damping: 0.34; epsilon: 0.5 } }
+        Behavior on width { SpringAnimation { spring: 4.5; damping: 0.34; epsilon: 0.5 } }
+        Behavior on height { SpringAnimation { spring: 4.5; damping: 0.34; epsilon: 0.5 } }
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on scale { SpringAnimation { spring: 5.0; damping: 0.36; epsilon: 0.005 } }
 
         MouseArea {
             anchors.fill: parent

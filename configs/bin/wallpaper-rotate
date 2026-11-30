@@ -6,25 +6,57 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 WALLPAPER_DIR = Path.home() / "Pictures" / "wallpapers"
+FAV_DIR = WALLPAPER_DIR / "favourites"
 STATE_PATH = Path.home() / ".local" / "state" / "rig" / "wallpaper-state.json"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def resolve_folder(folder_spec: str = "") -> Path:
+    spec = (folder_spec or "").strip()
+    if not spec or spec.lower() == "all":
+        return WALLPAPER_DIR
+    sub = WALLPAPER_DIR / spec
+    if sub.is_dir():
+        return sub
+    expanded = Path(spec).expanduser()
+    if expanded.is_dir():
+        return expanded
+    return WALLPAPER_DIR
+
+
+def active_folder_label(state: dict, override: str | None = None) -> str:
+    raw = (override if override is not None else str(state.get("folder") or "")).strip()
+    if not raw or raw.lower() == "all":
+        return "all"
+    return raw
+
+
+def list_folders() -> list[str]:
+    folders = ["all"]
+    if not WALLPAPER_DIR.is_dir():
+        return folders
+    for d in sorted(WALLPAPER_DIR.iterdir()):
+        if d.is_dir() and not d.name.startswith("."):
+            if any(p.is_file() and p.suffix.lower() in IMAGE_EXTS for p in d.rglob("*")):
+                folders.append(d.name)
+    return folders
 
 
 def list_wallpapers(directory: Path = WALLPAPER_DIR) -> list[Path]:
     if not directory.is_dir():
         return []
-    files = [
+    return [
         p
         for p in sorted(directory.rglob("*"))
         if p.is_file() and p.suffix.lower() in IMAGE_EXTS
     ]
-    return files
 
 
 def load_state() -> dict:
@@ -35,7 +67,14 @@ def load_state() -> dict:
                 return data
         except (OSError, ValueError):
             pass
-    return {"current": "", "history": [], "paused": False, "last_rotated": 0.0, "interval_sec": 1200}
+    return {
+        "current": "",
+        "folder": "",
+        "history": [],
+        "paused": False,
+        "last_rotated": 0.0,
+        "interval_sec": 1200,
+    }
 
 
 def save_state(state: dict) -> None:
@@ -72,10 +111,11 @@ def set_current(path: Path, state: dict, record_history: bool = True) -> int:
     return 0
 
 
-def cmd_next(state: dict, random_pick: bool = False) -> int:
-    walls = list_wallpapers()
+def cmd_next(state: dict, random_pick: bool = False, folder_dir: Path | None = None) -> int:
+    target_dir = folder_dir or resolve_folder(str(state.get("folder") or ""))
+    walls = list_wallpapers(target_dir)
     if not walls:
-        print(f"No wallpapers found in {WALLPAPER_DIR}", file=sys.stderr)
+        print(f"No wallpapers found in {target_dir}", file=sys.stderr)
         return 1
     cur = str(state.get("current") or "")
     if random_pick and len(walls) > 1:
@@ -87,14 +127,15 @@ def cmd_next(state: dict, random_pick: bool = False) -> int:
     return set_current(target, state)
 
 
-def cmd_prev(state: dict) -> int:
+def cmd_prev(state: dict, folder_dir: Path | None = None) -> int:
+    target_dir = folder_dir or resolve_folder(str(state.get("folder") or ""))
     hist = list(state.get("history") or [])
     while hist:
         prev = Path(hist.pop())
-        if prev.is_file():
+        if prev.is_file() and (target_dir == WALLPAPER_DIR or target_dir in prev.parents):
             state["history"] = hist
             return set_current(prev, state, record_history=False)
-    walls = list_wallpapers()
+    walls = list_wallpapers(target_dir)
     if not walls:
         return 1
     cur = str(state.get("current") or "")
@@ -102,20 +143,101 @@ def cmd_prev(state: dict) -> int:
     return set_current(walls[(idx - 1) % len(walls)], state, record_history=False)
 
 
+def fav_target_for(src: Path) -> Path:
+    if src.parent == FAV_DIR:
+        return src
+    if src.parent != WALLPAPER_DIR:
+        return FAV_DIR / f"{src.parent.name}__{src.name}"
+    return FAV_DIR / src.name
+
+
+def is_favourited(path: Path) -> bool:
+    if not path.name:
+        return False
+    return fav_target_for(path).is_file()
+
+
+def cmd_fav(state: dict, target_path: str | None) -> int:
+    raw = (target_path or str(state.get("current") or "")).strip()
+    if not raw:
+        print("No current wallpaper to favourite", file=sys.stderr)
+        return 1
+    src = Path(raw).expanduser()
+    if not src.is_file():
+        print(f"Wallpaper not found: {src}", file=sys.stderr)
+        return 1
+    dst = fav_target_for(src)
+    if dst.is_file():
+        if dst == src:
+            # Removing from favourites while viewing inside favourites
+            dst.unlink()
+            print(f"unfavourited: {dst.name}")
+            return 0
+        dst.unlink()
+        print(f"unfavourited: {dst.name}")
+        return 0
+    FAV_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    print(f"favourited: {dst}")
+    return 0
+
+
+def cmd_folder(state: dict, target: str | None) -> int:
+    if target is None:
+        cur_label = active_folder_label(state)
+        for name in list_folders():
+            mark = "*" if name == cur_label else " "
+            print(f"{mark} {name}")
+        return 0
+    spec = target.strip()
+    if spec.lower() == "all":
+        state["folder"] = ""
+        save_state(state)
+        print("all")
+        return 0
+    resolved = resolve_folder(spec)
+    if resolved == WALLPAPER_DIR and spec.lower() != "all":
+        print(f"Folder not found: {spec}", file=sys.stderr)
+        return 1
+    walls = list_wallpapers(resolved)
+    if not walls:
+        print(f"No wallpapers found in {resolved}", file=sys.stderr)
+        return 1
+    state["folder"] = spec
+    save_state(state)
+    cur = Path(str(state.get("current") or ""))
+    if not (cur.is_file() and resolved in cur.parents):
+        return cmd_next(state, random_pick=False, folder_dir=resolved)
+    print(spec)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wallpaper-rotate", description="Manage rotating wallpapers via hyprpaper.")
-    parser.add_argument("action", nargs="?", default="status", choices=["next", "prev", "random", "set", "tick", "toggle", "status"])
-    parser.add_argument("path", nargs="?", help="Image path for 'set'")
+    parser.add_argument(
+        "action",
+        nargs="?",
+        default="status",
+        choices=["next", "prev", "random", "set", "folder", "fav", "tick", "toggle", "status"],
+    )
+    parser.add_argument("path", nargs="?", help="Image path for 'set'/'fav' or folder name/path for 'folder'")
+    parser.add_argument("--folder", dest="folder_override", default=None, help="Temporarily scope to a specific folder")
     parser.add_argument("--json", action="store_true", help="Output JSON for status")
     args = parser.parse_args(argv)
 
     state = load_state()
+    folder_dir = resolve_folder(args.folder_override if args.folder_override is not None else str(state.get("folder") or ""))
+
     if args.action == "next":
-        return cmd_next(state, random_pick=False)
+        return cmd_next(state, random_pick=False, folder_dir=folder_dir)
     if args.action == "random":
-        return cmd_next(state, random_pick=True)
+        return cmd_next(state, random_pick=True, folder_dir=folder_dir)
     if args.action == "prev":
-        return cmd_prev(state)
+        return cmd_prev(state, folder_dir=folder_dir)
+    if args.action == "folder":
+        return cmd_folder(state, args.path)
+    if args.action == "fav":
+        return cmd_fav(state, args.path)
     if args.action == "set":
         if not args.path:
             print("Missing image path", file=sys.stderr)
@@ -133,19 +255,27 @@ def main(argv: list[str] | None = None) -> int:
         elapsed = time.time() - float(state.get("last_rotated") or 0)
         if state.get("current") and elapsed < interval - 5:
             return 0
-        return cmd_next(state, random_pick=False)
+        return cmd_next(state, random_pick=False, folder_dir=folder_dir)
 
-    walls = list_wallpapers()
+    walls = list_wallpapers(folder_dir)
+    cur_folder = active_folder_label(state, args.folder_override)
+    cur_str = str(state.get("current") or "")
     payload = {
-        "current": str(state.get("current") or ""),
+        "current": cur_str,
+        "currentFav": bool(cur_str and is_favourited(Path(cur_str))),
         "paused": bool(state.get("paused", False)),
         "interval_sec": int(state.get("interval_sec") or 1200),
-        "wallpapers": [{"name": w.name, "path": str(w)} for w in walls],
+        "folder": cur_folder,
+        "folders": list_folders(),
+        "wallpapers": [{"name": w.name, "path": str(w), "fav": is_favourited(w)} for w in walls],
     }
     if args.json:
         print(json.dumps(payload))
     else:
-        print(f"current: {payload['current'] or 'unset'} ({'paused' if payload['paused'] else 'active'}, {len(walls)} files)")
+        print(
+            f"current: {payload['current'] or 'unset'} "
+            f"(folder={cur_folder}, {'paused' if payload['paused'] else 'active'}, {len(walls)} files)"
+        )
     return 0
 
 

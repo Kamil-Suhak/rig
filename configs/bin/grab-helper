@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Region capture, dominant color sampling, OCR, and multimodal Ask for Quickshell /grab."""
+
+import base64
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+from PIL import Image
+
+OUT_PATH = "/tmp/qs-grab.png"
+
+
+def load_gemini_key() -> str:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key:
+        return key
+    conf = pathlib.Path.home() / ".config/environment.d/rig.conf"
+    if conf.exists():
+        for line in conf.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[7:].strip()
+            if line.startswith("GEMINI_API_KEY="):
+                val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                if val:
+                    return val
+    return ""
+
+
+def sample_colors(img_path: str, count: int = 6) -> tuple[list[str], int, int]:
+    with Image.open(img_path) as im:
+        w, h = im.size
+        thumb = im.convert("RGB")
+        thumb.thumbnail((160, 160))
+        quant = thumb.quantize(colors=count, method=Image.Quantize.MEDIANCUT)
+        palette = quant.getpalette() or []
+        counts = sorted(quant.getcolors() or [], reverse=True)
+        hexes: list[str] = []
+        for _, idx in counts:
+            base = idx * 3
+            if base + 2 < len(palette):
+                r, g, b = palette[base], palette[base + 1], palette[base + 2]
+                hx = f"#{r:02x}{g:02x}{b:02x}"
+                if hx not in hexes:
+                    hexes.append(hx)
+        return hexes[:count], w, h
+
+
+def cmd_capture() -> int:
+    slurp = subprocess.run(["slurp"], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if slurp.returncode != 0 or not slurp.stdout.strip():
+        print(json.dumps({"ok": False, "cancelled": True}))
+        return 0
+    geom = slurp.stdout.strip()
+    grim = subprocess.run(["grim", "-g", geom, OUT_PATH], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if grim.returncode != 0 or not pathlib.Path(OUT_PATH).exists():
+        print(json.dumps({"ok": False, "error": grim.stderr.strip() or "grim failed"}))
+        return 1
+    colors, w, h = sample_colors(OUT_PATH)
+    print(json.dumps({"ok": True, "path": OUT_PATH, "colors": colors, "width": w, "height": h}))
+    return 0
+
+
+def call_gemini_vision(img_path: str, prompt: str) -> str:
+    api_key = load_gemini_key()
+    image_bytes = pathlib.Path(img_path).read_bytes()
+    if api_key:
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"gemini-3.5-flash-lite:generateContent?key={api_key}"
+        )
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": prompt},
+                        {
+                            "inline_data": {
+                                "mime_type": "image/png",
+                                "data": base64.b64encode(image_bytes).decode("ascii"),
+                            }
+                        },
+                    ]
+                }
+            ],
+            "generationConfig": {"temperature": 0.1},
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            text = "".join(p.get("text", "") for p in parts).strip()
+            if text:
+                return text
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="ignore")[:180]
+            return f"Gemini API error ({exc.code}): {detail}"
+        except Exception as exc:
+            return f"Gemini request failed: {exc}"
+
+    env = os.environ.copy()
+    ask_home = pathlib.Path.home() / ".local/share/ask-home"
+    if ask_home.is_dir():
+        env["HOME"] = str(ask_home)
+    proc = subprocess.run(
+        ["agy", "--model", "gemini-4-hydrogen-low", "-p", f"{prompt}\n\nImage path: {img_path}"],
+        stdin=subprocess.DEVNULL,
+        cwd="/tmp",
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=45,
+    )
+    if proc.returncode == 0 and proc.stdout.strip():
+        return proc.stdout.strip()
+    return proc.stderr.strip() or proc.stdout.strip() or f"Vision exited with code {proc.returncode}"
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Usage: grab-helper <capture|ocr|ask> ...", file=sys.stderr)
+        return 2
+    sub = sys.argv[1]
+    if sub == "capture":
+        return cmd_capture()
+    if sub == "ocr":
+        path = sys.argv[2] if len(sys.argv) > 2 else OUT_PATH
+        prompt = (
+            "Transcribe all text/code visible in this image verbatim, preserving line breaks "
+            "and indentation. Do not add commentary or markdown fences unless they appear in the image."
+        )
+        print(call_gemini_vision(path, prompt))
+        return 0
+    if sub == "ask":
+        if len(sys.argv) < 4:
+            print("Usage: grab-helper ask <path> <question>", file=sys.stderr)
+            return 2
+        path = sys.argv[2]
+        question = " ".join(sys.argv[3:]).strip()
+        print(call_gemini_vision(path, question))
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

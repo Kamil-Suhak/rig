@@ -4,6 +4,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "components"
+import "dock"
+import "dock/DockDetectors.js" as Detectors
 
 Scope {
     id: dockScope
@@ -16,6 +18,9 @@ Scope {
     property int agyTabIdx: 0 // 0 = agy, 1 = ask
     property string briefSource: "all" // "all" | "arch" | "deepmind" | "poe2"
 
+    // Target screen: bottomScreen for edge-hover, focusedScreen for keyboard
+    property var targetScreen: bottomScreen
+
     // Dynamic backend caches
     property var hiddenIds: ({})
     property var cbEntries: []
@@ -25,6 +30,8 @@ Scope {
     property var wpData: ({ current: "", paused: false, wallpapers: [] })
     property var briefEntries: []
     property bool briefLoading: false
+
+    // Math scratchpad state
     property var mathStrokes: []
     property var mathCurStroke: []
     property bool mathSolving: false
@@ -33,6 +40,8 @@ Scope {
     property string mathSteps: ""
     property string mathError: ""
     property bool mathCopied: false
+
+    // Inline Ask / Shell / Grab state
     property string askOutput: ""
     property string askQuestion: ""
     property bool askLoading: false
@@ -40,11 +49,21 @@ Scope {
     property bool calcCopied: false
     property string noteSavedMsg: ""
 
+    // Grab state
+    property string grabImagePath: ""
+    property int grabWidth: 0
+    property int grabHeight: 0
+    property int grabRev: 0
+    property var grabColors: []
+    property string grabCopiedColor: ""
+
     signal openMath()
     signal openBriefing()
     signal openLock()
     signal openOverview()
     signal openBarPopover(string name)
+    signal mathRepaintRequested()
+    signal mathCaptureRequested()
 
     readonly property var bottomScreen: {
         var mons = Hyprland.monitors ? Hyprland.monitors.values : []
@@ -67,21 +86,48 @@ Scope {
         return Quickshell.screens[0]
     }
 
+    readonly property var focusedScreen: {
+        if (Hyprland.focusedMonitor) {
+            var matched = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor.name)
+            if (matched) return matched
+        }
+        return bottomScreen
+    }
+
+    // Pre-indexed, filtered & sorted desktop apps (rebuilt only when DesktopEntries or hiddenIds change)
+    readonly property var cachedApps: {
+        var apps = DesktopEntries.applications ? DesktopEntries.applications.values : []
+        var list = []
+        for (var i = 0; i < apps.length; i++) {
+            var a = apps[i]
+            if (isHiddenApp(a)) continue
+            list.push({
+                label: a.name || "",
+                sublabel: a.genericName || "App",
+                searchText: ((a.name || "") + " " + (a.genericName || "") + " " + (a.keywords || "")).toLowerCase(),
+                icon: a.icon || "",
+                appEntry: a
+            })
+        }
+        list.sort(function(x, y) { return x.label.localeCompare(y.label) })
+        return list
+    }
+
     readonly property var slashCommands: [
-        { cmd: "/vs",     desc: "VS Code profile tiles",       glyph: "󰨞", accent: Theme.cyan,   needsArg: false, instant: false },
-        { cmd: "/cb",     desc: "Clipboard history",           glyph: "󰅌", accent: Theme.mint,   needsArg: false, instant: false },
-        { cmd: "/agy",    desc: "Antigravity / ask sessions",  glyph: "󰚩", accent: Theme.violet, needsArg: false, instant: false },
-        { cmd: "/ask",    desc: "Ask Gemini AI inline",        glyph: "󰭹", accent: Theme.cyan,   needsArg: true,  instant: false },
-        { cmd: "/win",    desc: "Switch or close open windows",glyph: "󰖲", accent: Theme.amber,  needsArg: false, instant: false },
-        { cmd: "/n",      desc: "Quick-append to raw/inbox.md",glyph: "󰎜", accent: Theme.mint,   needsArg: true,  instant: false },
-        { cmd: "/ws",     desc: "Open workset",                glyph: "󰉋", accent: Theme.amber,  needsArg: false, instant: false },
-        { cmd: "/note",   desc: "Open raw Obsidian note",      glyph: "󰠮", accent: Theme.mint,   needsArg: false, instant: false },
-        { cmd: "/wp",     desc: "Rotate or pick wallpaper",    glyph: "󰸉", accent: Theme.violet, needsArg: false, instant: false },
-        { cmd: "/math",   desc: "Math doodle scratchpad",      glyph: "󰃬", accent: Theme.cyan,   needsArg: false, instant: false },
-        { cmd: "/brief",  desc: "News & RSS briefing",         glyph: "󰖟", accent: Theme.mint,   needsArg: false, instant: false },
-        { cmd: "/overview", desc: "Workspace overview",        glyph: "󰖲", accent: Theme.amber,  needsArg: false, instant: true },
-        { cmd: "/lock",   desc: "Lock screen",                 glyph: "󰌾", accent: Theme.coral,  needsArg: false, instant: true },
-        { cmd: "/update", desc: "Update system (aur-safe)",    glyph: "󰚰", accent: Theme.mint,   needsArg: false, instant: true }
+        { cmd: "/grab",     desc: "Region capture -> OCR / Ask / Colors", glyph: "󰩭", accent: Theme.cyan,   needsArg: false, instant: false },
+        { cmd: "/vs",       desc: "VS Code profile tiles",               glyph: "󰨞", accent: Theme.cyan,   needsArg: false, instant: false },
+        { cmd: "/cb",       desc: "Clipboard history",                   glyph: "󰅌", accent: Theme.mint,   needsArg: false, instant: false },
+        { cmd: "/agy",      desc: "Antigravity / ask sessions",          glyph: "󰚩", accent: Theme.violet, needsArg: false, instant: false },
+        { cmd: "/ask",      desc: "Ask Gemini AI inline",                glyph: "󰭹", accent: Theme.cyan,   needsArg: true,  instant: false },
+        { cmd: "/win",      desc: "Switch or close open windows",        glyph: "󰖲", accent: Theme.amber,  needsArg: false, instant: false },
+        { cmd: "/n",        desc: "Search notes or Ctrl+Enter -> inbox", glyph: "󰎜", accent: Theme.mint,   needsArg: true,  instant: false },
+        { cmd: "/ws",       desc: "Open workset",                        glyph: "󰉋", accent: Theme.amber,  needsArg: false, instant: false },
+        { cmd: "/wp",       desc: "Rotate or pick wallpaper",            glyph: "󰸉", accent: Theme.violet, needsArg: false, instant: false },
+        { cmd: "/math",     desc: "Math doodle scratchpad",              glyph: "󰃬", accent: Theme.cyan,   needsArg: false, instant: false },
+        { cmd: "/brief",    desc: "News & RSS briefing",                 glyph: "󰖟", accent: Theme.mint,   needsArg: false, instant: false },
+        { cmd: "/overview", desc: "Workspace overview",                  glyph: "󰖲", accent: Theme.amber,  needsArg: false, instant: true },
+        { cmd: "/lock",     desc: "Lock screen",                         glyph: "󰌾", accent: Theme.coral,  needsArg: false, instant: true },
+        { cmd: "/update",   desc: "Update system (aur-safe)",            glyph: "󰚰", accent: Theme.mint,   needsArg: false, instant: true }
     ]
 
     readonly property var vsProfiles: [
@@ -94,11 +140,19 @@ Scope {
         { label: "Web",     info: "Web",     glyph: "󰖟", accent: Theme.mint }
     ]
 
+    readonly property var detectedInfo: {
+        var trimmed = query.trim()
+        if (trimmed === "" || trimmed.indexOf("/") === 0 || trimmed.indexOf("!") === 0) return null
+        if (trimmed.indexOf("#") === 0 && !/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(trimmed)) return null
+        return Detectors.detect(trimmed)
+    }
+
     // Parse query into { mode, filter }
     readonly property var parsedQuery: {
-        var raw = query
-        var trimmed = raw.trim()
+        var trimmed = query.trim()
         if (trimmed === "") return { mode: "idle", filter: "" }
+
+        if (detectedInfo !== null) return { mode: "detect", filter: trimmed }
 
         if (trimmed.indexOf("#") === 0) {
             return { mode: "apps", filter: trimmed.slice(1).trim().toLowerCase() }
@@ -112,27 +166,28 @@ Scope {
             var sp = trimmed.indexOf(" ")
             var verb = (sp === -1 ? trimmed : trimmed.slice(0, sp)).toLowerCase()
             var arg = sp === -1 ? "" : trimmed.slice(sp + 1).trim()
+            if (verb === "/grab" || verb === "/ocr") return { mode: "grab", filter: arg }
             if (verb === "/vs" || verb === "/code") return { mode: "vs", filter: arg.toLowerCase() }
             if (verb === "/cb" || verb === "/clip") return { mode: "cb", filter: arg.toLowerCase() }
             if (verb === "/agy") return { mode: "agy", filter: arg.toLowerCase() }
             if (verb === "/ask") return { mode: "ask", filter: arg }
             if (verb === "/win" || verb === "/w") return { mode: "win", filter: arg.toLowerCase() }
-            if (verb === "/n") return { mode: "quicknote", filter: arg }
+            if (verb === "/n" || verb === "/note" || verb === "/notes") return { mode: "note", filter: arg }
             if (verb === "/ws") return { mode: "ws", filter: arg.toLowerCase() }
-            if (verb === "/note" || verb === "/notes") return { mode: "note", filter: arg.toLowerCase() }
             if (verb === "/wp" || verb === "/wall" || verb === "/wallpaper") return { mode: "wp", filter: arg.toLowerCase() }
             if (verb === "/math") return { mode: "math", filter: arg }
             if (verb === "/brief" || verb === "/news") return { mode: "brief", filter: arg.toLowerCase() }
             return { mode: "commands", filter: trimmed.toLowerCase() }
         }
 
-        var calc = evalCalc(trimmed)
+        var calc = Detectors.evalCalc(trimmed)
         if (calc !== "") return { mode: "calc", filter: calc }
         return { mode: "search", filter: trimmed.toLowerCase() }
     }
 
     readonly property string activeMode: parsedQuery.mode
     readonly property string activeFilter: parsedQuery.filter
+    readonly property bool usesListPanel: activeMode !== "vs" && activeMode !== "ask" && activeMode !== "shell" && activeMode !== "math" && activeMode !== "grab" && activeMode !== "detect" && activeMode !== "idle"
 
     onActiveModeChanged: {
         selectedIndex = 0
@@ -142,19 +197,33 @@ Scope {
         else if (activeMode === "note") noteProc.running = true
         else if (activeMode === "wp") wpProc.running = true
         else if (activeMode === "brief" && briefEntries.length === 0 && !briefLoading) {
-            briefLoading = true
-            briefProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/briefing-fetch"]
-            briefProc.running = true
+            refreshBrief(false)
         }
     }
 
-    onOpenChanged: {
-        animOpen = open
+    onOpenChanged: animOpen = open
+
+    function evalCalc(expr) {
+        return Detectors.evalCalc(expr)
+    }
+
+    function triggerCopiedReset() {
+        copiedResetTimer.restart()
+    }
+
+    function refreshBrief(force) {
+        if (briefLoading) return
+        briefLoading = true
+        briefProc.command = force
+            ? ["python3", "/home/kamils/code/projects/rig/configs/bin/briefing-fetch", "--force"]
+            : ["python3", "/home/kamils/code/projects/rig/configs/bin/briefing-fetch"]
+        briefProc.running = true
     }
 
     function openDock(prefill, fromEdge) {
         leaveCloseTimer.stop()
         openedByEdge = !!fromEdge
+        targetScreen = fromEdge ? bottomScreen : focusedScreen
         noteSavedMsg = ""
         query = prefill || ""
         selectedIndex = 0
@@ -200,6 +269,7 @@ Scope {
             dockScope.askCopied = false
             dockScope.calcCopied = false
             dockScope.mathCopied = false
+            dockScope.grabCopiedColor = ""
         }
     }
 
@@ -247,17 +317,6 @@ Scope {
         }
     }
 
-    function evalCalc(expr) {
-        var clean = expr.replace(/^=\s*/, "").trim()
-        if (!clean || !/^[0-9+\-*/().%\s^]+$/.test(clean)) return ""
-        try {
-            var jsExpr = clean.replace(/\^/g, "**")
-            var res = Function('"use strict"; return (' + jsExpr + ')')()
-            if (typeof res === "number" && isFinite(res)) return String(res)
-        } catch (e) {}
-        return ""
-    }
-
     function spawnCmd(args) {
         var jsonArgs = JSON.stringify(args)
         Qt.createQmlObject(
@@ -267,7 +326,7 @@ Scope {
         )
     }
 
-    // Data fetchers
+    // Data fetchers (wsProc & noteProc preload at startup for instant unified search)
     Process {
         id: cbProc
         command: ["/bin/sh", "-c", "cat ~/.config/clipse/clipboard_history.json 2>/dev/null || echo '{}'"]
@@ -300,6 +359,7 @@ Scope {
     Process {
         id: wsProc
         command: ["python3", "/home/kamils/code/projects/rig/configs/bin/workset-picker", "--list"]
+        running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 var out = []
@@ -317,6 +377,7 @@ Scope {
     Process {
         id: noteProc
         command: ["/bin/sh", "-c", "ls -t ~/notes/raw/*.md 2>/dev/null | head -n 40"]
+        running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 var out = []
@@ -379,6 +440,27 @@ Scope {
     }
 
     Process {
+        id: grabCaptureProc
+        command: ["python3", "/home/kamils/code/projects/rig/configs/bin/grab-helper", "capture"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var data = JSON.parse(this.text)
+                    if (data.ok) {
+                        dockScope.grabImagePath = data.path || "/tmp/qs-grab.png"
+                        dockScope.grabWidth = data.width || 0
+                        dockScope.grabHeight = data.height || 0
+                        dockScope.grabColors = data.colors || []
+                        dockScope.grabRev += 1
+                        dockScope.askOutput = ""
+                        dockScope.openDock("/grab ", false)
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
         id: askProc
         property int lastExitCode: 0
         onExited: (code, status) => {
@@ -399,13 +481,14 @@ Scope {
     // Filtered items for current activeMode
     readonly property var items: {
         var f = activeFilter
+        var fl = f.toLowerCase()
         var out = []
         var i = 0
 
         if (activeMode === "vs") {
             for (i = 0; i < vsProfiles.length; i++) {
                 var vp = vsProfiles[i]
-                if (!f || vp.label.toLowerCase().indexOf(f) !== -1) out.push(vp)
+                if (!fl || vp.label.toLowerCase().indexOf(fl) !== -1) out.push(vp)
             }
             return out
         }
@@ -414,7 +497,7 @@ Scope {
             for (i = 0; i < cbEntries.length; i++) {
                 var ce = cbEntries[i]
                 var val = String(ce.value || "")
-                if (!f || val.toLowerCase().indexOf(f) !== -1) {
+                if (!fl || val.toLowerCase().indexOf(fl) !== -1) {
                     var fp = String(ce.filePath || "")
                     var isImg = fp !== "" && fp !== "null"
                     out.push({
@@ -435,7 +518,7 @@ Scope {
             for (i = 0; i < arr.length; i++) {
                 var ag = arr[i]
                 var lbl = ag.label || ""
-                if (!f || lbl.toLowerCase().indexOf(f) !== -1) {
+                if (!fl || lbl.toLowerCase().indexOf(fl) !== -1) {
                     out.push({
                         label: lbl,
                         sublabel: ag.sublabel || "",
@@ -451,7 +534,7 @@ Scope {
         if (activeMode === "ws") {
             for (i = 0; i < wsEntries.length; i++) {
                 var ws = wsEntries[i]
-                if (!f || ws.label.toLowerCase().indexOf(f) !== -1) {
+                if (!fl || ws.label.toLowerCase().indexOf(fl) !== -1) {
                     out.push({
                         label: ws.label,
                         sublabel: "Enter: open · Alt+G: GH",
@@ -467,7 +550,7 @@ Scope {
         if (activeMode === "note") {
             for (i = 0; i < noteEntries.length; i++) {
                 var nt = noteEntries[i]
-                if (!f || nt.name.toLowerCase().indexOf(f) !== -1) {
+                if (!fl || nt.name.toLowerCase().indexOf(fl) !== -1) {
                     out.push({
                         label: nt.name,
                         sublabel: "raw note",
@@ -477,11 +560,37 @@ Scope {
                     })
                 }
             }
+            if (f.trim() !== "") {
+                out.push({
+                    label: "Append to raw/inbox.md: " + f,
+                    sublabel: "Ctrl+Enter",
+                    glyph: "󰎜",
+                    accent: Theme.cyan,
+                    inboxText: f
+                })
+            }
             return out
         }
 
         if (activeMode === "wp") {
-            out.push({ label: "Next Wallpaper", sublabel: "Rotate now", glyph: "󰒭", accent: Theme.cyan, wpAction: "next" })
+            var curFolder = wpData.folder || "all"
+            var folders = wpData.folders || ["all"]
+            var curFav = !!wpData.currentFav
+            out.push({ label: "Next Wallpaper", sublabel: "Rotate (" + curFolder + ")", glyph: "󰒭", accent: Theme.cyan, wpAction: "next" })
+            out.push({
+                label: curFav ? "Unfavourite Current" : "Favourite Current",
+                sublabel: "Alt+F on any row · saves to favourites/",
+                glyph: curFav ? "󰓎" : "󰓒",
+                accent: curFav ? Theme.amber : Theme.mint,
+                wpAction: "favCurrent"
+            })
+            out.push({
+                label: "Theme Folder: " + curFolder,
+                sublabel: "Enter / Tab: cycle (" + folders.join(" · ") + ")",
+                glyph: "󰉋",
+                accent: Theme.violet,
+                wpAction: "cycleFolder"
+            })
             out.push({
                 label: wpData.paused ? "Resume Auto-Rotation" : "Pause Auto-Rotation",
                 sublabel: wpData.paused ? "Paused (20m)" : "Active (20m)",
@@ -492,14 +601,16 @@ Scope {
             var wps = wpData.wallpapers || []
             for (i = 0; i < wps.length; i++) {
                 var w = wps[i]
-                if (!f || w.name.toLowerCase().indexOf(f) !== -1) {
+                if (!fl || w.name.toLowerCase().indexOf(fl) !== -1) {
                     var isCur = wpData.current === w.path
+                    var isFav = !!w.fav
+                    var sub = isFav && isCur ? "★ · Active" : (isFav ? "★" : (isCur ? "Active" : ""))
                     out.push({
                         label: w.name,
-                        sublabel: isCur ? "Active" : "",
+                        sublabel: sub,
                         thumb: "file://" + w.path,
                         glyph: "",
-                        accent: isCur ? Theme.mint : Theme.textMuted,
+                        accent: isCur ? Theme.mint : (isFav ? Theme.amber : Theme.textMuted),
                         wpAction: "set",
                         wpPath: w.path
                     })
@@ -511,16 +622,16 @@ Scope {
         if (activeMode === "win") {
             var wins = Hyprland.toplevels ? Hyprland.toplevels.values : []
             for (i = 0; i < wins.length; i++) {
-                var w = wins[i]
-                if (!w || !w.title) continue
-                var wsId = w.workspace ? String(w.workspace.id) : "?"
-                if (!f || w.title.toLowerCase().indexOf(f) !== -1) {
+                var wn = wins[i]
+                if (!wn || !wn.title) continue
+                var wsId = wn.workspace ? String(wn.workspace.id) : "?"
+                if (!fl || wn.title.toLowerCase().indexOf(fl) !== -1) {
                     out.push({
-                        label: w.title,
+                        label: wn.title,
                         sublabel: "ws " + wsId,
                         glyph: "󰖲",
                         accent: Theme.amber,
-                        toplevel: w
+                        toplevel: wn
                     })
                 }
             }
@@ -532,7 +643,7 @@ Scope {
                 var bi = briefEntries[i]
                 if (briefSource !== "all" && bi.sourceId !== briefSource) continue
                 var hay = ((bi.title || "") + " " + (bi.source || "")).toLowerCase()
-                if (!f || hay.indexOf(f) !== -1) {
+                if (!fl || hay.indexOf(fl) !== -1) {
                     out.push({
                         label: bi.title || "",
                         sublabel: (bi.source || bi.sourceId || "") + (bi.date ? (" · " + bi.date) : ""),
@@ -546,24 +657,21 @@ Scope {
         }
 
         if (activeMode === "apps") {
-            var apps = DesktopEntries.applications ? DesktopEntries.applications.values : []
-            for (i = 0; i < apps.length; i++) {
-                var a = apps[i]
-                if (isHiddenApp(a)) continue
-                var text = ((a.name || "") + " " + (a.genericName || "") + " " + (a.keywords || "")).toLowerCase()
-                if (!f || text.indexOf(f) !== -1) {
+            for (i = 0; i < cachedApps.length; i++) {
+                var a = cachedApps[i]
+                if (!fl || a.searchText.indexOf(fl) !== -1) {
                     out.push({
-                        label: a.name,
-                        sublabel: a.genericName || "",
-                        icon: a.icon || "",
+                        label: a.label,
+                        sublabel: a.sublabel,
+                        icon: a.icon,
                         glyph: "",
                         accent: Theme.cyan,
-                        appEntry: a
+                        appEntry: a.appEntry
                     })
+                    if (out.length >= 30) break
                 }
             }
-            out.sort(function(x, y) { return x.label.localeCompare(y.label) })
-            return out.slice(0, 30)
+            return out
         }
 
         if (activeMode === "calc") {
@@ -579,7 +687,7 @@ Scope {
         if (activeMode === "commands") {
             for (i = 0; i < slashCommands.length; i++) {
                 var sc = slashCommands[i]
-                if (f === "/" || (sc.cmd + " " + sc.desc).toLowerCase().indexOf(f) !== -1) {
+                if (fl === "/" || (sc.cmd + " " + sc.desc).toLowerCase().indexOf(fl) !== -1) {
                     out.push({
                         label: sc.cmd,
                         sublabel: sc.desc,
@@ -592,38 +700,102 @@ Scope {
             return out
         }
 
+        // Unified bare search: open windows -> apps -> worksets -> notes -> slash commands
         if (activeMode === "search") {
+            var scored = []
+            var wins2 = Hyprland.toplevels ? Hyprland.toplevels.values : []
+            for (i = 0; i < wins2.length; i++) {
+                var w2 = wins2[i]
+                if (!w2 || !w2.title) continue
+                var wsScore = Detectors.fuzzyScore(fl, w2.title)
+                if (wsScore > 0) {
+                    var wsId2 = w2.workspace ? String(w2.workspace.id) : "?"
+                    scored.push({
+                        score: wsScore + 250, // rank open windows above launching new instances
+                        item: {
+                            label: w2.title,
+                            sublabel: "Window · ws " + wsId2,
+                            glyph: "󰖲",
+                            accent: Theme.amber,
+                            toplevel: w2
+                        }
+                    })
+                }
+            }
+
+            for (i = 0; i < cachedApps.length; i++) {
+                var a2 = cachedApps[i]
+                var aScore = Detectors.fuzzyScore(fl, a2.searchText)
+                if (aScore > 0) {
+                    scored.push({
+                        score: aScore + 120,
+                        item: {
+                            label: a2.label,
+                            sublabel: a2.sublabel || "App",
+                            icon: a2.icon,
+                            glyph: "",
+                            accent: Theme.cyan,
+                            appEntry: a2.appEntry
+                        }
+                    })
+                }
+            }
+
+            for (i = 0; i < wsEntries.length; i++) {
+                var ws2 = wsEntries[i]
+                var wScore = Detectors.fuzzyScore(fl, ws2.label)
+                if (wScore > 0) {
+                    scored.push({
+                        score: wScore + 80,
+                        item: {
+                            label: ws2.label,
+                            sublabel: "Workset",
+                            glyph: "󰉋",
+                            accent: Theme.amber,
+                            wsName: ws2.name
+                        }
+                    })
+                }
+            }
+
+            for (i = 0; i < noteEntries.length; i++) {
+                var nt2 = noteEntries[i]
+                var nScore = Detectors.fuzzyScore(fl, nt2.name)
+                if (nScore > 0) {
+                    scored.push({
+                        score: nScore + 40,
+                        item: {
+                            label: nt2.name,
+                            sublabel: "Obsidian raw/",
+                            glyph: "󰠮",
+                            accent: Theme.mint,
+                            noteName: nt2.name
+                        }
+                    })
+                }
+            }
+
             for (i = 0; i < slashCommands.length; i++) {
                 var sc2 = slashCommands[i]
-                if ((sc2.cmd + " " + sc2.desc).toLowerCase().indexOf(f) !== -1) {
-                    out.push({
-                        label: sc2.cmd,
-                        sublabel: sc2.desc,
-                        glyph: sc2.glyph,
-                        accent: sc2.accent,
-                        cmdObj: sc2
+                var cScore = Detectors.fuzzyScore(fl, sc2.cmd + " " + sc2.desc)
+                if (cScore > 0) {
+                    scored.push({
+                        score: cScore,
+                        item: {
+                            label: sc2.cmd,
+                            sublabel: sc2.desc,
+                            glyph: sc2.glyph,
+                            accent: sc2.accent,
+                            cmdObj: sc2
+                        }
                     })
                 }
             }
-            var apps2 = DesktopEntries.applications ? DesktopEntries.applications.values : []
-            var appHits = []
-            for (i = 0; i < apps2.length; i++) {
-                var a2 = apps2[i]
-                if (isHiddenApp(a2)) continue
-                var text2 = ((a2.name || "") + " " + (a2.genericName || "") + " " + (a2.keywords || "")).toLowerCase()
-                if (text2.indexOf(f) !== -1) {
-                    appHits.push({
-                        label: a2.name,
-                        sublabel: a2.genericName || "App",
-                        icon: a2.icon || "",
-                        glyph: "",
-                        accent: Theme.cyan,
-                        appEntry: a2
-                    })
-                }
-            }
-            appHits.sort(function(x, y) { return x.label.localeCompare(y.label) })
-            return out.concat(appHits.slice(0, 12))
+
+            scored.sort(function(a, b) { return b.score - a.score })
+            var lim = Math.min(scored.length, 14)
+            for (i = 0; i < lim; i++) out.push(scored[i].item)
+            return out
         }
 
         return []
@@ -633,25 +805,32 @@ Scope {
 
     readonly property int panelWidth: {
         if (activeMode === "vs") return 540
-        if (activeMode === "ask" || activeMode === "shell" || activeMode === "math" || activeMode === "brief") return 640
-        if (activeMode === "agy" || activeMode === "cb" || activeMode === "ws" || activeMode === "win") return 640
-        return 560
+        if (activeMode === "ask" || activeMode === "shell" || activeMode === "math" || activeMode === "brief" || activeMode === "grab") return 640
+        if (activeMode === "agy" || activeMode === "cb" || activeMode === "ws" || activeMode === "win" || activeMode === "detect") return 640
+        return 580
     }
 
     readonly property int panelHeight: {
         if (activeMode === "idle") return 0
         if (activeMode === "math") return 420
+        if (activeMode === "grab") {
+            if (grabImagePath === "") return 68
+            if (askLoading || askOutput !== "") return 380
+            return 184
+        }
+        if (activeMode === "detect") {
+            return (detectedInfo && detectedInfo.body) ? 260 : 76
+        }
         if (activeMode === "ask" || activeMode === "shell") {
             if (askLoading || askOutput !== "") return 320
             return 84
         }
-        if (activeMode === "quicknote") return 84
         if (activeMode === "vs") {
             var rows = Math.ceil(Math.max(1, items.length) / tileColumns)
             return Math.min(340, 20 + rows * 102)
         }
         if (items.length === 0) return 58
-        var headerH = ((activeMode === "agy" || activeMode === "brief") ? 36 : 0) + 18
+        var headerH = ((activeMode === "agy" || activeMode === "brief" || activeMode === "note") ? 36 : 0) + 18
         var rowH = (activeMode === "cb" || activeMode === "wp") ? 46 : 38
         return Math.min(380, headerH + items.length * rowH)
     }
@@ -659,7 +838,7 @@ Scope {
     function mathUndo() {
         if (mathStrokes.length === 0) return
         mathStrokes = mathStrokes.slice(0, mathStrokes.length - 1)
-        dockDoodleCanvas.requestPaint()
+        mathRepaintRequested()
     }
 
     function mathClear() {
@@ -669,21 +848,61 @@ Scope {
         mathResult = ""
         mathSteps = ""
         mathError = ""
-        dockDoodleCanvas.requestPaint()
+        mathRepaintRequested()
+    }
+
+    function startMathSolveProc() {
+        mathSolveProc.running = true
     }
 
     function mathSolveDoodle() {
         if (mathStrokes.length === 0 || mathSolving) return
         mathSolving = true
         mathError = ""
-        dockDoodleCanvas.grabToImage(function(res) {
-            if (res && res.saveToFile("/tmp/qs-dock-doodle.png")) {
-                mathSolveProc.running = true
-            } else {
-                dockScope.mathSolving = false
-                dockScope.mathError = "Failed to capture canvas"
-            }
-        })
+        mathCaptureRequested()
+    }
+
+    function startGrabCapture() {
+        closeDock()
+        grabCaptureTimer.restart()
+    }
+
+    Timer {
+        id: grabCaptureTimer
+        interval: 180
+        onTriggered: {
+            grabCaptureProc.running = false
+            grabCaptureProc.running = true
+        }
+    }
+
+    function runGrabOcr() {
+        if (!grabImagePath || askLoading) return
+        askQuestion = "OCR"
+        askOutput = ""
+        askLoading = true
+        askProc.lastExitCode = 0
+        askProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/grab-helper", "ocr", grabImagePath]
+        askProc.running = true
+    }
+
+    function runGrabAsk() {
+        var q = activeFilter.trim()
+        if (!grabImagePath) {
+            startGrabCapture()
+            return
+        }
+        if (!q) {
+            runGrabOcr()
+            return
+        }
+        if (askLoading) return
+        askQuestion = "Grab: " + q
+        askOutput = ""
+        askLoading = true
+        askProc.lastExitCode = 0
+        askProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/grab-helper", "ask", grabImagePath, q]
+        askProc.running = true
     }
 
     function runAsk() {
@@ -692,6 +911,7 @@ Scope {
         askQuestion = q
         askOutput = ""
         askLoading = true
+        askProc.lastExitCode = 0
         askProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/ask-helper", "run", "--engine", "agy", "--", q]
         askProc.running = true
     }
@@ -714,21 +934,19 @@ Scope {
         askProc.running = true
     }
 
-    function saveQuickNote() {
-        var txt = activeFilter.trim()
-        if (!txt) return
+    function saveQuickNote(txt) {
+        var clean = (txt !== undefined ? txt : activeFilter).trim()
+        if (!clean) return
         var now = new Date()
         var stamp = Qt.formatDateTime(now, "yyyy-MM-dd HH:mm")
-        var line = "- **" + stamp + "** — " + txt
+        var line = "- **" + stamp + "** — " + clean
         spawnCmd(["/bin/sh", "-c", "mkdir -p ~/notes/raw && printf '%s\\n' " + JSON.stringify(line) + " >> ~/notes/raw/inbox.md"])
         noteSavedMsg = "Saved to ~/notes/raw/inbox.md"
         query = ""
     }
 
     function runInstantSlash(cmdStr) {
-        if (cmdStr === "/math") { closeDock(); openMath() }
-        else if (cmdStr === "/brief") { closeDock(); openBriefing() }
-        else if (cmdStr === "/overview") { closeDock(); openOverview() }
+        if (cmdStr === "/overview") { closeDock(); openOverview() }
         else if (cmdStr === "/lock") { closeDock(); openLock() }
         else if (cmdStr === "/update") {
             closeDock()
@@ -737,18 +955,22 @@ Scope {
     }
 
     function activateItem(actionName) {
-        if (activeMode === "ask") {
-            runAsk()
+        if (activeMode === "ask") { runAsk(); return }
+        if (activeMode === "shell") { runShellCmd(); return }
+        if (activeMode === "grab") { runGrabAsk(); return }
+
+        if (activeMode === "detect" && detectedInfo) {
+            spawnCmd(["wl-copy", detectedInfo.copyText || ""])
+            calcCopied = true
+            copiedResetTimer.restart()
             return
         }
-        if (activeMode === "shell") {
-            runShellCmd()
+
+        if (activeMode === "note" && actionName === "inbox") {
+            saveQuickNote(activeFilter)
             return
         }
-        if (activeMode === "quicknote") {
-            saveQuickNote()
-            return
-        }
+
         if (activeMode === "math") {
             var typedVal = evalCalc(activeFilter)
             if (typedVal !== "") {
@@ -760,9 +982,15 @@ Scope {
             }
             return
         }
+
         if (items.length === 0) return
         var idx = Math.max(0, Math.min(items.length - 1, selectedIndex))
         var it = items[idx]
+
+        if (it.inboxText) {
+            saveQuickNote(it.inboxText)
+            return
+        }
 
         if (activeMode === "brief" && it.briefUrl) {
             closeDock()
@@ -770,15 +998,15 @@ Scope {
             return
         }
 
-        if (activeMode === "win" && it.toplevel) {
+        if (it.toplevel) {
             var addr = String(it.toplevel.address || "")
             if (addr && addr.indexOf("0x") !== 0) addr = "0x" + addr
             if (actionName === "delete") {
-                if (addr) Hyprland.dispatch("closewindow address:" + addr)
+                if (addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + addr + "' })")
                 return
             }
             closeDock()
-            if (addr) Hyprland.dispatch("focuswindow address:" + addr)
+            if (addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + addr + "' })")
             else if (it.toplevel.wayland) it.toplevel.wayland.activate()
             return
         }
@@ -819,22 +1047,35 @@ Scope {
             return
         }
 
-        if (activeMode === "ws" && it.wsName) {
+        if (it.wsName) {
             var subcmd = actionName === "gh" ? "gh" : "open"
             closeDock()
             spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/workset", subcmd, it.wsName])
             return
         }
 
-        if (activeMode === "note" && it.noteName) {
+        if (it.noteName) {
             closeDock()
             spawnCmd(["xdg-open", "obsidian://open?vault=notes&file=raw%2F" + encodeURIComponent(it.noteName)])
             return
         }
 
         if (activeMode === "wp") {
+            if (actionName === "fav") {
+                if (it.wpPath) spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav", it.wpPath])
+                else spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav"])
+                wpReloadTimer.restart()
+                return
+            }
             if (it.wpAction === "next") spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "next"])
+            else if (it.wpAction === "favCurrent") spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav"])
             else if (it.wpAction === "toggle") spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "toggle"])
+            else if (it.wpAction === "cycleFolder") {
+                var fList = wpData.folders || ["all"]
+                var curF = wpData.folder || "all"
+                var nextF = fList[(fList.indexOf(curF) + 1) % fList.length]
+                spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", nextF])
+            }
             else if (it.wpAction === "set" && it.wpPath) spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "set", it.wpPath])
             wpReloadTimer.restart()
             return
@@ -854,7 +1095,9 @@ Scope {
         }
 
         if (it.cmdObj) {
-            if (it.cmdObj.instant) {
+            if (it.cmdObj.cmd === "/grab") {
+                startGrabCapture()
+            } else if (it.cmdObj.instant) {
                 runInstantSlash(it.cmdObj.cmd)
             } else {
                 query = it.cmdObj.cmd + (it.cmdObj.needsArg ? " " : "")
@@ -884,7 +1127,7 @@ Scope {
         onTriggered: wpProc.running = true
     }
 
-    // Bottom edge trigger strip on bottom-most monitor
+    // Bottom edge trigger strip on bottom-most monitor (eDP-1)
     PanelWindow {
         id: edgeTrigger
         screen: dockScope.bottomScreen
@@ -910,10 +1153,10 @@ Scope {
         }
     }
 
-    // Floating command dock window
+    // Floating command dock window (bottomScreen on edge-hover, focusedScreen on SUPER + /)
     PanelWindow {
         id: dockWin
-        screen: dockScope.bottomScreen
+        screen: dockScope.targetScreen
         visible: dockScope.open
 
         anchors { top: true; bottom: true; left: true; right: true }
@@ -939,7 +1182,6 @@ Scope {
             Behavior on anchors.bottomMargin { NumberAnimation { duration: 220; easing.type: Easing.OutQuint } }
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-            // Invisible rectangle around dock: auto-hide if opened by edge and input is empty when mouse exits
             Item {
                 id: hoverZone
                 anchors.fill: parent
@@ -978,680 +1220,46 @@ Scope {
                     onClicked: (mouse) => { mouse.accepted = true }
                 }
 
-                // 1. Tiled VS Code profile view (/vs)
-                GridView {
-                    id: vsGrid
-                    visible: dockScope.activeMode === "vs"
+                Loader {
                     anchors.fill: parent
-                    anchors.margins: 10
-                    clip: true
-                    cellWidth: Math.floor(width / dockScope.tileColumns)
-                    cellHeight: 98
-                    model: dockScope.activeMode === "vs" ? dockScope.items : []
-                    currentIndex: dockScope.selectedIndex
-
-                    delegate: Item {
-                        required property var modelData
-                        required property int index
-                        readonly property bool isSel: index === dockScope.selectedIndex
-                        width: vsGrid.cellWidth
-                        height: vsGrid.cellHeight
-
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            radius: Theme.radiusPill
-                            color: isSel ? Theme.bgHover : (vsMouse.containsMouse ? Theme.bgElevated : Theme.bgPill)
-                            border.width: 1
-                            border.color: isSel ? (modelData.accent || Theme.cyan) : Theme.borderSubtle
-
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                width: parent.width - 12
-                                spacing: 6
-
-                                Text {
-                                    text: modelData.glyph || ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 28
-                                    color: modelData.accent || Theme.cyan
-                                    Layout.alignment: Qt.AlignHCenter
-                                }
-
-                                Text {
-                                    text: modelData.label || ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeBar
-                                    font.bold: isSel
-                                    color: isSel ? Theme.textPrimary : Theme.textMuted
-                                    Layout.alignment: Qt.AlignHCenter
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            MouseArea {
-                                id: vsMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onEntered: dockScope.selectedIndex = index
-                                onClicked: {
-                                    dockScope.selectedIndex = index
-                                    dockScope.activateItem("select")
-                                }
-                            }
-                        }
-                    }
+                    active: dockScope.activeMode === "vs"
+                    visible: active
+                    sourceComponent: DockVsGrid { dock: dockScope }
                 }
 
-                // 2. Inline Ask / Shell / QuickNote view (/ask, !cmd, /n)
-                ColumnLayout {
-                    visible: dockScope.activeMode === "ask" || dockScope.activeMode === "shell" || dockScope.activeMode === "quicknote"
+                Loader {
                     anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Text {
-                            text: dockScope.activeMode === "shell" ? "󰆍" : (dockScope.activeMode === "quicknote" ? "󰎜" : "󰚩")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 16
-                            color: dockScope.activeMode === "shell" ? Theme.amber : (dockScope.activeMode === "quicknote" ? Theme.mint : Theme.cyan)
-                        }
-                        Text {
-                            text: {
-                                if (dockScope.activeMode === "quicknote") return "Quick Note → ~/notes/raw/inbox.md"
-                                if (dockScope.askLoading) return (dockScope.activeMode === "shell" ? "Running: " : "Asking Gemini: ") + dockScope.askQuestion
-                                if (dockScope.askOutput !== "") return dockScope.askQuestion
-                                return dockScope.activeMode === "shell" ? "Run shell command inline" : "Ask Gemini inline"
-                            }
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
-                            font.bold: true
-                            color: Theme.textPrimary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                        Rectangle {
-                            visible: dockScope.askLoading && dockScope.activeMode !== "quicknote"
-                            implicitWidth: stopAskLbl.implicitWidth + 14
-                            implicitHeight: 24
-                            radius: Theme.radiusPill
-                            color: stopAskMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-                            border.width: 1
-                            border.color: Theme.coral
-
-                            Text {
-                                id: stopAskLbl
-                                anchors.centerIn: parent
-                                text: "Stop"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.coral
-                            }
-                            MouseArea {
-                                id: stopAskMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    dockScope.cancelRunningProc()
-                                    dockScope.askOutput = "[Stopped]"
-                                }
-                            }
-                        }
-                        Rectangle {
-                            visible: dockScope.askOutput !== "" && !dockScope.askLoading && dockScope.activeMode !== "quicknote"
-                            implicitWidth: copyAskLbl.implicitWidth + 14
-                            implicitHeight: 24
-                            radius: Theme.radiusPill
-                            color: copyAskMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-                            border.width: 1
-                            border.color: Theme.mint
-
-                            Text {
-                                id: copyAskLbl
-                                anchors.centerIn: parent
-                                text: dockScope.askCopied ? "Copied!" : "Copy"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.mint
-                            }
-                            MouseArea {
-                                id: copyAskMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    dockScope.spawnCmd(["wl-copy", dockScope.askOutput])
-                                    dockScope.askCopied = true
-                                    copiedResetTimer.restart()
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: dockScope.activeMode === "quicknote" || (!dockScope.askLoading && dockScope.askOutput === "")
-                        text: {
-                            if (dockScope.activeMode === "quicknote") {
-                                return dockScope.activeFilter.trim() === ""
-                                    ? "Type note text after /n and press Enter to save"
-                                    : "Enter to append: " + dockScope.activeFilter
-                            }
-                            if (dockScope.activeMode === "shell") {
-                                return dockScope.activeFilter.trim() === ""
-                                    ? "Type a shell command after ! and press Enter"
-                                    : "Press Enter to run: " + dockScope.activeFilter
-                            }
-                            return dockScope.activeFilter.trim() === ""
-                                ? "Type your question after /ask and press Enter"
-                                : "Press Enter to ask: " + dockScope.activeFilter
-                        }
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.textMuted
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
-
-                    Flickable {
-                        visible: dockScope.activeMode !== "quicknote" && (dockScope.askLoading || dockScope.askOutput !== "")
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        contentHeight: askBodyText.implicitHeight
-                        clip: true
-
-                        Text {
-                            id: askBodyText
-                            width: parent.width
-                            wrapMode: Text.Wrap
-                            text: dockScope.askLoading ? "Thinking..." : dockScope.askOutput
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
-                            color: dockScope.askLoading ? Theme.cyan : Theme.textPrimary
-                        }
-                    }
+                    active: dockScope.activeMode === "ask" || dockScope.activeMode === "shell"
+                    visible: active
+                    sourceComponent: DockAskPanel { dock: dockScope }
                 }
 
-                // 3. Inline Math Doodle Scratchpad (/math)
-                ColumnLayout {
-                    visible: dockScope.activeMode === "math"
+                Loader {
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Text {
-                            text: "󰃬"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 16
-                            color: Theme.cyan
-                        }
-                        Text {
-                            readonly property string typedRes: dockScope.evalCalc(dockScope.activeFilter)
-                            text: typedRes !== "" ? ("= " + typedRes) : "Math Scratchpad"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 13
-                            font.bold: true
-                            color: typedRes !== "" ? Theme.mint : Theme.textPrimary
-                            Layout.fillWidth: true
-                        }
-                        Rectangle {
-                            implicitWidth: dockUndoLbl.implicitWidth + 14
-                            implicitHeight: 24
-                            radius: Theme.radiusPill
-                            color: dockUndoMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-                            opacity: dockScope.mathStrokes.length > 0 ? 1.0 : 0.45
-                            Text {
-                                id: dockUndoLbl
-                                anchors.centerIn: parent
-                                text: "Undo"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.textPrimary
-                            }
-                            MouseArea {
-                                id: dockUndoMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: dockScope.mathUndo()
-                            }
-                        }
-                        Rectangle {
-                            implicitWidth: dockClrLbl.implicitWidth + 14
-                            implicitHeight: 24
-                            radius: Theme.radiusPill
-                            color: dockClrMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-                            Text {
-                                id: dockClrLbl
-                                anchors.centerIn: parent
-                                text: "Clear"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: Theme.textMuted
-                            }
-                            MouseArea {
-                                id: dockClrMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: dockScope.mathClear()
-                            }
-                        }
-                        Rectangle {
-                            implicitWidth: dockSlvLbl.implicitWidth + 16
-                            implicitHeight: 24
-                            radius: Theme.radiusPill
-                            color: (dockScope.mathStrokes.length > 0 && !dockScope.mathSolving)
-                                ? (dockSlvMouse.containsMouse ? Theme.mint : Theme.cyan)
-                                : Theme.bgElevated
-                            Text {
-                                id: dockSlvLbl
-                                anchors.centerIn: parent
-                                text: dockScope.mathSolving ? "Solving..." : "Solve"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: (dockScope.mathStrokes.length > 0 && !dockScope.mathSolving) ? "#0e141b" : Theme.textMuted
-                            }
-                            MouseArea {
-                                id: dockSlvMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: dockScope.mathSolveDoodle()
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: Theme.radiusPill
-                        color: "#0e141b"
-                        border.width: 1
-                        border.color: Theme.borderSubtle
-                        clip: true
-
-                        Canvas {
-                            id: dockDoodleCanvas
-                            anchors.fill: parent
-                            renderStrategy: Canvas.Cooperative
-
-                            onPaint: {
-                                var ctx = getContext("2d")
-                                ctx.fillStyle = "#0e141b"
-                                ctx.fillRect(0, 0, width, height)
-                                ctx.fillStyle = "rgba(216, 226, 236, 0.08)"
-                                for (var gx = 24; gx < width; gx += 24) {
-                                    for (var gy = 24; gy < height; gy += 24) {
-                                        ctx.fillRect(gx, gy, 1.5, 1.5)
-                                    }
-                                }
-                                ctx.strokeStyle = "#d8e2ec"
-                                ctx.lineWidth = 3.0
-                                ctx.lineCap = "round"
-                                ctx.lineJoin = "round"
-                                function drawP(pts) {
-                                    if (!pts || pts.length === 0) return
-                                    ctx.beginPath()
-                                    ctx.moveTo(pts[0].x, pts[0].y)
-                                    if (pts.length === 1) ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1)
-                                    else for (var k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y)
-                                    ctx.stroke()
-                                }
-                                for (var s = 0; s < dockScope.mathStrokes.length; s++) drawP(dockScope.mathStrokes[s])
-                                drawP(dockScope.mathCurStroke)
-                            }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            visible: dockScope.mathStrokes.length === 0 && dockScope.mathCurStroke.length === 0
-                            text: "Draw math here (or type after /math) · Ctrl+Z undo · Enter solve"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.textMuted
-                            opacity: 0.7
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            preventStealing: true
-                            cursorShape: Qt.CrossCursor
-                            onPressed: (mouse) => {
-                                dockScope.mathCurStroke = [{ x: mouse.x, y: mouse.y }]
-                                dockDoodleCanvas.requestPaint()
-                            }
-                            onPositionChanged: (mouse) => {
-                                if (!pressed) return
-                                var next = dockScope.mathCurStroke.slice()
-                                next.push({ x: mouse.x, y: mouse.y })
-                                dockScope.mathCurStroke = next
-                                dockDoodleCanvas.requestPaint()
-                            }
-                            onReleased: {
-                                if (dockScope.mathCurStroke.length > 0) {
-                                    var all = dockScope.mathStrokes.slice()
-                                    all.push(dockScope.mathCurStroke)
-                                    dockScope.mathStrokes = all
-                                    dockScope.mathCurStroke = []
-                                    dockDoodleCanvas.requestPaint()
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 54
-                        radius: Theme.radiusPill
-                        color: Theme.bgElevated
-                        border.width: (dockScope.mathError !== "" || dockScope.mathResult !== "") ? 1 : 0
-                        border.color: dockScope.mathError !== "" ? Theme.coral : Theme.cyan
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 10
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Text {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    color: dockScope.mathError !== "" ? Theme.coral : (dockScope.mathResult !== "" ? Theme.textPrimary : Theme.textMuted)
-                                    text: {
-                                        if (dockScope.mathSolving) return "Reading doodle with Gemini Vision..."
-                                        if (dockScope.mathError !== "") return dockScope.mathError
-                                        if (dockScope.mathExpr !== "") return dockScope.mathExpr + (dockScope.mathResult !== "" ? ("  =  " + dockScope.mathResult) : "")
-                                        if (dockScope.mathResult !== "") return "= " + dockScope.mathResult
-                                        return "Draw an equation and click Solve (or press Enter)"
-                                    }
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    visible: dockScope.mathSteps !== ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    color: Theme.textMuted
-                                    text: dockScope.mathSteps
-                                }
-                            }
-
-                            Rectangle {
-                                visible: dockScope.mathResult !== ""
-                                implicitWidth: dockMathCpLbl.implicitWidth + 14
-                                implicitHeight: 24
-                                radius: Theme.radiusPill
-                                color: dockMathCpMouse.containsMouse ? Theme.bgHover : Theme.bgGlass
-                                border.width: 1
-                                border.color: Theme.mint
-                                Text {
-                                    id: dockMathCpLbl
-                                    anchors.centerIn: parent
-                                    text: dockScope.mathCopied ? "Copied!" : "Copy"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    color: Theme.mint
-                                }
-                                MouseArea {
-                                    id: dockMathCpMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        dockScope.spawnCmd(["wl-copy", dockScope.mathResult])
-                                        dockScope.mathCopied = true
-                                        copiedResetTimer.restart()
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    active: dockScope.activeMode === "math"
+                    visible: active
+                    sourceComponent: DockMathPanel { dock: dockScope }
                 }
 
-                // 4. Unified list view (/cb, /agy, /ws, /note, /wp, /win, /brief, #apps, /commands, =calc)
-                ColumnLayout {
-                    visible: dockScope.activeMode !== "vs" && dockScope.activeMode !== "ask" && dockScope.activeMode !== "shell" && dockScope.activeMode !== "quicknote" && dockScope.activeMode !== "math" && dockScope.activeMode !== "idle"
+                Loader {
                     anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 8
+                    active: dockScope.activeMode === "grab"
+                    visible: active
+                    sourceComponent: DockGrabPanel { dock: dockScope }
+                }
 
-                    // brief tabs header
-                    RowLayout {
-                        visible: dockScope.activeMode === "brief"
-                        Layout.fillWidth: true
-                        spacing: 6
+                Loader {
+                    anchors.fill: parent
+                    active: dockScope.activeMode === "detect"
+                    visible: active
+                    sourceComponent: DockDetectorCard { dock: dockScope }
+                }
 
-                        Repeater {
-                            model: [
-                                { id: "all", label: "All" },
-                                { id: "arch", label: "Arch" },
-                                { id: "deepmind", label: "DeepMind" },
-                                { id: "poe2", label: "PoE 2" }
-                            ]
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool active: dockScope.briefSource === modelData.id
-                                implicitWidth: brTabLbl.implicitWidth + 14
-                                implicitHeight: 24
-                                radius: Theme.radiusPill
-                                color: active ? Theme.mint : Theme.bgElevated
-                                Text {
-                                    id: brTabLbl
-                                    anchors.centerIn: parent
-                                    text: modelData.label
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    font.bold: active
-                                    color: active ? "#0e141b" : Theme.textMuted
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        dockScope.briefSource = modelData.id
-                                        dockScope.selectedIndex = 0
-                                    }
-                                }
-                            }
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignRight
-                            text: dockScope.briefLoading ? "Refreshing..." : "Tab: source · Enter: open"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.textMuted
-                        }
-
-                        Rectangle {
-                            implicitWidth: brRefLbl.implicitWidth + 12
-                            implicitHeight: 24
-                            radius: Theme.radiusPill
-                            color: brRefMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-                            Text {
-                                id: brRefLbl
-                                anchors.centerIn: parent
-                                text: "󰑐"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 12
-                                color: Theme.cyan
-                            }
-                            MouseArea {
-                                id: brRefMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (!dockScope.briefLoading) {
-                                        dockScope.briefLoading = true
-                                        briefProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/briefing-fetch", "--force"]
-                                        briefProc.running = true
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // agy | ask tabs header
-                    RowLayout {
-                        visible: dockScope.activeMode === "agy"
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        Repeater {
-                            model: [{ idx: 0, label: "agy" }, { idx: 1, label: "ask" }]
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool active: dockScope.agyTabIdx === modelData.idx
-                                implicitWidth: agTabLbl.implicitWidth + 16
-                                implicitHeight: 24
-                                radius: Theme.radiusPill
-                                color: active ? Theme.cyan : Theme.bgElevated
-
-                                Text {
-                                    id: agTabLbl
-                                    anchors.centerIn: parent
-                                    text: modelData.label
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    font.bold: active
-                                    color: active ? "#0e141b" : Theme.textMuted
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        dockScope.agyTabIdx = modelData.idx
-                                        dockScope.selectedIndex = 0
-                                    }
-                                }
-                            }
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignRight
-                            text: "Tab: switch · Enter: open · Alt+D: delete"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            color: Theme.textMuted
-                        }
-                    }
-
-                    Text {
-                        visible: dockScope.items.length === 0
-                        text: "No matching results"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.textMuted
-                        Layout.margins: 6
-                    }
-
-                    ListView {
-                        id: dockList
-                        visible: dockScope.items.length > 0
-                        Layout.fillWidth: true
-                        Layout.maximumWidth: parent.width
-                        Layout.fillHeight: true
-                        clip: true
-                        spacing: 4
-                        model: (dockScope.activeMode !== "vs" && dockScope.activeMode !== "ask" && dockScope.activeMode !== "shell" && dockScope.activeMode !== "quicknote" && dockScope.activeMode !== "math") ? dockScope.items : []
-                        currentIndex: dockScope.selectedIndex
-
-                        onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-
-                        delegate: Rectangle {
-                            required property var modelData
-                            required property int index
-                            readonly property bool isSel: index === dockScope.selectedIndex
-                            width: dockList.width
-                            implicitHeight: (modelData.thumb || "") !== "" ? 42 : 34
-                            radius: Theme.radiusPill
-                            color: isSel ? Theme.bgHover : (rowMouse.containsMouse ? Theme.bgElevated : "transparent")
-                            border.width: isSel ? 1 : 0
-                            border.color: Theme.cyan
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 10
-
-                                Image {
-                                    visible: (modelData.thumb || "") !== ""
-                                    source: modelData.thumb || ""
-                                    Layout.preferredWidth: 34
-                                    Layout.preferredHeight: 34
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                }
-
-                                Image {
-                                    visible: (modelData.thumb || "") === "" && (modelData.icon || "") !== ""
-                                    source: modelData.icon ? ("image://icon/" + modelData.icon) : ""
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                    sourceSize: Qt.size(20, 20)
-                                    fillMode: Image.PreserveAspectFit
-                                }
-
-                                Text {
-                                    visible: (modelData.thumb || "") === "" && (modelData.icon || "") === "" && (modelData.glyph || "") !== ""
-                                    text: modelData.glyph || ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 15
-                                    color: modelData.accent || Theme.cyan
-                                }
-
-                                Text {
-                                    text: modelData.label || ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeBar
-                                    color: isSel ? Theme.textPrimary : Theme.textMuted
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-
-                                Text {
-                                    visible: (modelData.sublabel || "") !== ""
-                                    text: modelData.sublabel || ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    color: Theme.textMuted
-                                }
-                            }
-
-                            MouseArea {
-                                id: rowMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onEntered: dockScope.selectedIndex = index
-                                onClicked: {
-                                    dockScope.selectedIndex = index
-                                    dockScope.activateItem("select")
-                                }
-                            }
-                        }
-                    }
+                Loader {
+                    anchors.fill: parent
+                    active: dockScope.usesListPanel
+                    visible: active
+                    sourceComponent: DockListPanel { dock: dockScope }
                 }
             }
 
@@ -1681,7 +1289,6 @@ Scope {
                     anchors.rightMargin: 12
                     spacing: 10
 
-                    // Mode badge pill
                     Rectangle {
                         implicitWidth: modeBadgeLbl.implicitWidth + 16
                         implicitHeight: 28
@@ -1689,8 +1296,9 @@ Scope {
                         color: Theme.bgElevated
                         border.width: 1
                         border.color: {
-                            if (dockScope.activeMode === "vs" || dockScope.activeMode === "ask" || dockScope.activeMode === "math") return Theme.cyan
-                            if (dockScope.activeMode === "cb" || dockScope.activeMode === "note" || dockScope.activeMode === "quicknote" || dockScope.activeMode === "brief") return Theme.mint
+                            if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return dockScope.detectedInfo.accent || Theme.cyan
+                            if (dockScope.activeMode === "vs" || dockScope.activeMode === "ask" || dockScope.activeMode === "math" || dockScope.activeMode === "grab") return Theme.cyan
+                            if (dockScope.activeMode === "cb" || dockScope.activeMode === "note" || dockScope.activeMode === "brief") return Theme.mint
                             if (dockScope.activeMode === "agy" || dockScope.activeMode === "wp") return Theme.violet
                             if (dockScope.activeMode === "ws" || dockScope.activeMode === "win" || dockScope.activeMode === "shell") return Theme.amber
                             return Theme.borderSubtle
@@ -1700,6 +1308,8 @@ Scope {
                             id: modeBadgeLbl
                             anchors.centerIn: parent
                             text: {
+                                if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return dockScope.detectedInfo.badge
+                                if (dockScope.activeMode === "grab") return "󰩭 grab"
                                 if (dockScope.activeMode === "vs") return "󰨞 vs"
                                 if (dockScope.activeMode === "cb") return "󰅌 cb"
                                 if (dockScope.activeMode === "agy") return "󰚩 agy"
@@ -1707,7 +1317,6 @@ Scope {
                                 if (dockScope.activeMode === "math") return "󰃬 math"
                                 if (dockScope.activeMode === "brief") return "󰖟 brief"
                                 if (dockScope.activeMode === "win") return "󰖲 win"
-                                if (dockScope.activeMode === "quicknote") return "󰎜 note"
                                 if (dockScope.activeMode === "shell") return "󰆍 sh"
                                 if (dockScope.activeMode === "ws") return "󰉋 ws"
                                 if (dockScope.activeMode === "note") return "󰠮 note"
@@ -1719,7 +1328,7 @@ Scope {
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: true
-                            color: Theme.cyan
+                            color: (dockScope.activeMode === "detect" && dockScope.detectedInfo) ? (dockScope.detectedInfo.accent || Theme.cyan) : Theme.cyan
                         }
                     }
 
@@ -1736,7 +1345,13 @@ Scope {
                         }
 
                         Keys.onEscapePressed: dockScope.closeDock()
-                        Keys.onReturnPressed: dockScope.activateItem("select")
+                        Keys.onReturnPressed: (ev) => {
+                            if ((ev.modifiers & Qt.ControlModifier) && dockScope.activeMode === "note") {
+                                dockScope.activateItem("inbox")
+                            } else {
+                                dockScope.activateItem("select")
+                            }
+                        }
                         Keys.onUpPressed: {
                             var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : 1
                             dockScope.selectedIndex = Math.max(0, dockScope.selectedIndex - step)
@@ -1758,9 +1373,25 @@ Scope {
                             }
                         }
                         Keys.onTabPressed: (ev) => {
-                            if (dockScope.activeMode === "agy") {
+                            if (dockScope.activeMode === "idle") {
+                                dockScope.query = "/vs"
+                                ev.accepted = true
+                            } else if (dockScope.activeMode === "vs" && dockScope.activeFilter === "") {
+                                dockScope.query = "/cb"
+                                ev.accepted = true
+                            } else if (dockScope.activeMode === "cb" && dockScope.activeFilter === "") {
+                                dockScope.query = "/agy"
+                                ev.accepted = true
+                            } else if (dockScope.activeMode === "agy") {
                                 dockScope.agyTabIdx = (dockScope.agyTabIdx + 1) % 2
                                 dockScope.selectedIndex = 0
+                                ev.accepted = true
+                            } else if (dockScope.activeMode === "wp") {
+                                var fList2 = dockScope.wpData.folders || ["all"]
+                                var curF2 = dockScope.wpData.folder || "all"
+                                var nextF2 = fList2[(fList2.indexOf(curF2) + 1) % fList2.length]
+                                dockScope.spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", nextF2])
+                                wpReloadTimer.restart()
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "brief") {
                                 var order = ["all", "arch", "deepmind", "poe2"]
@@ -1780,11 +1411,14 @@ Scope {
                             } else if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_L && dockScope.activeMode === "math") {
                                 dockScope.mathClear()
                                 ev.accepted = true
-                            } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_D && (dockScope.activeMode === "agy" || dockScope.activeMode === "win")) {
+                            } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_D && (dockScope.activeMode === "agy" || dockScope.activeMode === "win" || dockScope.activeMode === "search")) {
                                 dockScope.activateItem("delete")
                                 ev.accepted = true
-                            } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_G && dockScope.activeMode === "ws") {
+                            } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_G && (dockScope.activeMode === "ws" || dockScope.activeMode === "search")) {
                                 dockScope.activateItem("gh")
+                                ev.accepted = true
+                            } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_F && dockScope.activeMode === "wp") {
+                                dockScope.activateItem("fav")
                                 ev.accepted = true
                             }
                         }
@@ -1793,10 +1427,11 @@ Scope {
                             anchors.fill: parent
                             text: dockScope.noteSavedMsg !== ""
                                 ? dockScope.noteSavedMsg
-                                : "/vs  /cb  /agy  /ask  /win  /n  /wp  !cmd  #app..."
+                                : "Type anything (apps, win, ws, notes, JWT, #hex, epoch) or /grab /vs /ask..."
                             font.family: Theme.fontFamily
                             font.pixelSize: 13
                             color: dockScope.noteSavedMsg !== "" ? Theme.mint : Theme.textMuted
+                            elide: Text.ElideRight
                             visible: parent.text.length === 0
                         }
                     }

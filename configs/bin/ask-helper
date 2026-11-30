@@ -610,7 +610,7 @@ def ensure_ask_home(ask_home: Path, real_home: Path, engine: str = "agy") -> Non
         ask_copilot = ask_home / ".copilot"
         ask_copilot.mkdir(parents=True, exist_ok=True)
         _ensure_symlink(ask_md, ask_copilot / "copilot-instructions.md")
-        for cfg_name in ("config.json", "settings.json"):
+        for cfg_name in ("config.json", "settings.json", "skills"):
             _ensure_symlink(real_home / ".copilot" / cfg_name, ask_copilot / cfg_name)
         return
 
@@ -759,10 +759,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(_ce(sys.stderr, f"✖ ask: notes directory not found: {notes_dir}", "red"), file=sys.stderr)
             return 1
         model = "gemini-4-hydrogen-high" if args.high else "gemini-4-hydrogen-low"
+        copilot_args = ["--model", "gemini-4-hydrogen", *(["--reasoning-effort", "high"] if args.high else [])]
         if args.engine == "copilot":
             code, conv_id = stream_ask_process(
                 exe,
-                ["--yolo", "-s", "-p", "/vault-cleanup"],
+                [*copilot_args, "--yolo", "-s", "-p", "/vault-cleanup"],
                 "copilot · vault-cleanup",
                 stream_json=False,
                 cwd=str(notes_dir),
@@ -850,11 +851,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             full_prompt = f"{ws_text}\n\n{full_prompt}"
 
     model = "gemini-4-hydrogen-high" if args.high else "gemini-4-hydrogen-low"
+    copilot_args = ["--model", "gemini-4-hydrogen", *(["--reasoning-effort", "high"] if args.high else [])]
 
     # Preserve legacy RIG_AGY_CLI_DIR test mode or explicit --keep-history in main ~/.gemini/antigravity-cli
     if not use_ask_home:
         if args.engine == "copilot":
-            code, _ = stream_ask_process(exe, ["-s", "-p", full_prompt], "copilot", stream_json=False)
+            code, _ = stream_ask_process(exe, [*copilot_args, "-s", "-p", full_prompt], "copilot", stream_json=False)
             return code
         cli_dir = Path(os.environ.get("RIG_AGY_CLI_DIR") or (real_home / ".gemini" / "antigravity-cli")).expanduser()
         conv_dir = cli_dir / "conversations"
@@ -884,6 +886,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     if args.engine == "copilot":
         cli_args = ["-s", "-p", full_prompt]
+        if not args.reply:
+            cli_args = [*copilot_args, *cli_args]
         stream_json = False
         label = "copilot"
     else:

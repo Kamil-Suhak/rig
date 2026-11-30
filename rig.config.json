@@ -719,7 +719,8 @@
       "workspaceDir": "workspaces/{workspace}/skills",
       "targetDir": "~/.agents/skills",
       "mirrorLinks": [
-        "~/.gemini/skills"
+        "~/.gemini/skills",
+        "~/.copilot/skills"
       ],
       "items": [
         "developer-profile",

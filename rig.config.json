@@ -400,14 +400,6 @@
       "gui": true
     },
     {
-      "id": "Pavucontrol",
-      "arch": "pavucontrol",
-      "name": "PulseAudio/PipeWire Volume Control",
-      "category": "Desktop",
-      "workspaces": ["personal"],
-      "gui": true
-    },
-    {
       "id": "Hyprland",
       "arch": "hyprland",
       "name": "Hyprland",
@@ -423,32 +415,35 @@
       "workspaces": ["personal"]
     },
     {
-      "id": "PolkitGnome",
-      "arch": "polkit-gnome",
-      "name": "Polkit Authentication Agent",
+      "id": "Quickshell",
+      "arch": "quickshell",
+      "name": "Quickshell",
       "category": "Desktop",
+      "gui": true,
       "workspaces": ["personal"]
     },
     {
-      "id": "Waybar",
-      "arch": "waybar",
-      "name": "Waybar",
+      "id": "Qt6Compat",
+      "arch": "qt6-5compat",
+      "name": "Qt6 5Compat",
       "category": "Desktop",
+      "gui": true,
       "workspaces": ["personal"]
     },
     {
-      "id": "Rofi",
-      "arch": "rofi",
-      "name": "Rofi Launcher",
+      "id": "Qt6ShaderTools",
+      "arch": "qt6-shadertools",
+      "name": "Qt6 ShaderTools",
       "category": "Desktop",
-      "workspaces": ["personal"],
-      "gui": true
+      "gui": true,
+      "workspaces": ["personal"]
     },
     {
-      "id": "Mako",
-      "arch": "mako",
-      "name": "Mako Notification Daemon",
+      "id": "Cage",
+      "arch": "cage",
+      "name": "Cage Wayland Kiosk",
       "category": "Desktop",
+      "gui": true,
       "workspaces": ["personal"]
     },
     {
@@ -561,14 +556,6 @@
       "category": "Dev Tools"
     },
     {
-      "id": "Swayosd",
-      "arch": "swayosd",
-      "name": "SwayOSD",
-      "category": "Desktop",
-      "workspaces": ["personal"],
-      "gui": true
-    },
-    {
       "id": "Bluetui",
       "arch": "bluetui",
       "name": "bluetui",
@@ -592,9 +579,9 @@
       "gui": true
     },
     {
-      "id": "ArcGtkTheme",
-      "arch": "arc-gtk-theme",
-      "name": "Arc GTK Theme",
+      "id": "AdwGtkTheme",
+      "arch": "adw-gtk-theme",
+      "name": "Adwaita GTK3 Theme",
       "category": "Desktop",
       "workspaces": ["personal"],
       "gui": true
@@ -603,6 +590,38 @@
       "id": "QogirCursorTheme",
       "arch": "qogir-cursor-theme",
       "name": "Qogir Cursor Theme",
+      "category": "Desktop",
+      "workspaces": ["personal"],
+      "gui": true
+    },
+    {
+      "id": "Qt5ct",
+      "arch": "qt5ct",
+      "name": "Qt5 Configuration Tool",
+      "category": "Desktop",
+      "workspaces": ["personal"],
+      "gui": true
+    },
+    {
+      "id": "Qt6ct",
+      "arch": "qt6ct",
+      "name": "Qt6 Configuration Tool",
+      "category": "Desktop",
+      "workspaces": ["personal"],
+      "gui": true
+    },
+    {
+      "id": "Kvantum",
+      "arch": "kvantum",
+      "name": "Kvantum Theme Engine (Qt6)",
+      "category": "Desktop",
+      "workspaces": ["personal"],
+      "gui": true
+    },
+    {
+      "id": "KvantumQt5",
+      "arch": "kvantum-qt5",
+      "name": "Kvantum Theme Engine (Qt5)",
       "category": "Desktop",
       "workspaces": ["personal"],
       "gui": true
@@ -700,19 +719,19 @@
       "workspaceDir": "workspaces/{workspace}/dotfiles",
       "links": [
         { "name": "hypr", "repoSubpath": "hypr", "localTarget": "~/.config/hypr" },
-        { "name": "waybar", "repoSubpath": "waybar", "localTarget": "~/.config/waybar" },
-        { "name": "rofi", "repoSubpath": "rofi", "localTarget": "~/.config/rofi" },
+        { "name": "quickshell", "repoSubpath": "quickshell", "localTarget": "~/.config/quickshell" },
         { "name": "brave-flags", "repoSubpath": "brave-flags.conf", "localTarget": "~/.config/brave-flags.conf" },
-        { "name": "mako", "repoSubpath": "mako", "localTarget": "~/.config/mako" },
         { "name": "mdcat", "repoSubpath": "mdcat", "localTarget": "~/.config/mdcat" },
         { "name": "micro", "repoSubpath": "micro", "localTarget": "~/.config/micro" },
-        { "name": "networkmanager-dmenu", "repoSubpath": "networkmanager-dmenu", "localTarget": "~/.config/networkmanager-dmenu" },
         { "name": "ghostty", "repoSubpath": "ghostty", "localTarget": "~/.config/ghostty" },
         { "name": "update-agy", "repoSubpath": "bin/update-agy", "localTarget": "~/.local/bin/update-agy" },
         { "name": "aur-safe", "repoSubpath": "bin/aur-safe", "localTarget": "~/.local/bin/aur-safe" },
         { "name": "btop", "repoSubpath": "btop", "localTarget": "~/.config/btop" },
         { "name": "gtk-3.0", "repoSubpath": "gtk-3.0", "localTarget": "~/.config/gtk-3.0" },
         { "name": "gtk-4.0", "repoSubpath": "gtk-4.0", "localTarget": "~/.config/gtk-4.0" },
+        { "name": "qt5ct", "repoSubpath": "qt5ct", "localTarget": "~/.config/qt5ct" },
+        { "name": "qt6ct", "repoSubpath": "qt6ct", "localTarget": "~/.config/qt6ct" },
+        { "name": "Kvantum", "repoSubpath": "Kvantum", "localTarget": "~/.config/Kvantum" },
         { "name": "nwg-look", "repoSubpath": "nwg-look", "localTarget": "~/.config/nwg-look" },
         { "name": "wayland-scroll-factor", "repoSubpath": "wayland-scroll-factor", "localTarget": "~/.config/wayland-scroll-factor" },
         { "name": "mimeapps.list", "repoSubpath": "mimeapps.list", "localTarget": "~/.config/mimeapps.list" },

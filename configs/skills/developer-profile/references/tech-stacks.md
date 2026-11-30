@@ -14,7 +14,7 @@ Guidelines and conventions across primary technologies:
 ---
 
 ## 2. Shell & Automation
-- **Ecosystem**: Zsh (EndeavourOS & WSL2), Bash/POSIX scripts, Python 3 CLI helpers (`configs/bin/`).
+- **Ecosystem**: Zsh (Arch Linux & WSL2), Bash/POSIX scripts, Python 3 CLI helpers (`configs/bin/`).
 - **Conventions**:
   - Prefer `&&` over `;` when chaining commands that depend on prior success (e.g., `cd <dir> && git status`).
   - `cd` and `p <project>` inside a chained command work for that execution (e.g., `p sync && npm test`).

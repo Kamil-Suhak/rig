@@ -1,4 +1,4 @@
-# Personal workspace Zsh profile overrides (EndeavourOS)
+# Personal workspace Zsh profile overrides (Arch Linux)
 
 export EDITOR=micro
 export VISUAL=micro

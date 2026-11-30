@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# One-line bootstrapper for rig on Arch Linux, EndeavourOS, and Arch WSL2.
+# One-line bootstrapper for rig on Arch Linux and Arch WSL2.
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/Kamil-Suhak/rig/zsh/bootstrap.sh | sh -s -- --workspace personal
 
@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
 done
 
 echo "=========================================================="
-echo "   Rig - Arch / EndeavourOS / WSL2 Machine Setup          "
+echo "   Rig - Arch Linux / WSL2 Machine Setup                 "
 echo "=========================================================="
 
 run_privileged() {

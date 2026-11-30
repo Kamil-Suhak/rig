@@ -1,6 +1,6 @@
 # rig
 
-Repo-as-source-of-truth dotfile, shell, CLI, and AI customization manager for **Arch Linux / EndeavourOS (`personal`)** and **Arch WSL2 (`rbc` / `work`)**.
+Repo-as-source-of-truth dotfile, shell, CLI, and AI customization manager for **Arch Linux (`personal`)** and **Arch WSL2 (`rbc` / `work`)**.
 
 Driven by `rig.config.json`, `./rig` links Zsh + Starship, Git config/hooks, `configs/bin/` utilities, and `~/.gemini` agent rules/skills/plugins, with local state stored in `~/.local/state/rig/`.
 

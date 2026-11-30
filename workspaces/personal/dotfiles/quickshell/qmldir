@@ -1,0 +1,13 @@
+singleton Theme 1.0 Theme.qml
+Bar 1.0 Bar.qml
+Osd 1.0 Osd.qml
+Notifications 1.0 Notifications.qml
+Launcher 1.0 Launcher.qml
+CommandDock 1.0 CommandDock.qml
+MathScratchpad 1.0 MathScratchpad.qml
+LockScreen 1.0 LockScreen.qml
+PolkitOverlay 1.0 PolkitOverlay.qml
+Overview 1.0 Overview.qml
+KeybindsOverlay 1.0 KeybindsOverlay.qml
+HotCorners 1.0 HotCorners.qml
+

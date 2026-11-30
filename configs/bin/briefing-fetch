@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Fetch and cache RSS/Atom news items for Quickshell BriefingPopover."""
+
+from __future__ import annotations
+
+import argparse
+import email.utils
+import json
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+
+DEFAULT_FEEDS = [
+    {"id": "arch", "label": "Arch", "url": "https://archlinux.org/feeds/news/"},
+    {"id": "deepmind", "label": "DeepMind", "url": "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/rss/"},
+    {"id": "poe2", "label": "PoE 2", "url": "https://www.pathofexile.com/news/rss", "include": ["path of exile 2", "poe 2", "poe2"]},
+]
+
+CACHE_PATH = Path.home() / ".cache" / "rig" / "briefing.json"
+CONFIG_PATH = Path.home() / ".config" / "rig" / "briefing.json"
+CACHE_TTL = 900  # 15 minutes
+
+
+def _parse_date(raw: str) -> float:
+    s = (raw or "").strip()
+    if not s:
+        return 0.0
+    try:
+        dt = email.utils.parsedate_to_datetime(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        pass
+    try:
+        iso = s.replace("Z", "+00:00")
+        return datetime.fromisoformat(iso).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _local_tag(elem: ET.Element) -> str:
+    return elem.tag.split("}", 1)[-1].lower()
+
+
+def _fetch_feed(feed: dict[str, str], limit: int = 6) -> list[dict]:
+    req = urllib.request.Request(
+        feed["url"],
+        headers={"User-Agent": "rig-briefing/1.0 (+https://github.com/Kamil-Suhak/rig)"},
+    )
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        data = resp.read()
+    root = ET.fromstring(data)
+    items: list[dict] = []
+
+    # Support both RSS (<item>) and Atom (<entry>)
+    includes = [k.lower() for k in (feed.get("include") or [])]
+    candidates = [el for el in root.iter() if _local_tag(el) in ("item", "entry")]
+    for node in candidates[:40]:
+        title = ""
+        desc = ""
+        link = ""
+        pub_raw = ""
+        for child in node:
+            tag = _local_tag(child)
+            if tag == "title" and child.text:
+                title = " ".join(child.text.split())
+            elif tag in ("description", "summary", "content") and child.text and not desc:
+                desc = " ".join(child.text.split())
+            elif tag == "link":
+                href = child.attrib.get("href", "").strip()
+                link = href or (child.text or "").strip()
+            elif tag in ("pubdate", "updated", "published") and child.text and not pub_raw:
+                pub_raw = child.text.strip()
+        if not title or not link:
+            continue
+        if includes:
+            hay = f"{title} {desc}".lower()
+            if not any(kw in hay for kw in includes):
+                continue
+        ts = _parse_date(pub_raw)
+        date_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%d %b") if ts > 0 else ""
+        items.append(
+            {
+                "sourceId": feed["id"],
+                "sourceLabel": feed["label"],
+                "title": title,
+                "url": link,
+                "date": date_str,
+                "ts": ts,
+            }
+        )
+    items.sort(key=lambda x: x["ts"], reverse=True)
+    return items[:limit]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="briefing-fetch", description="Fetch cached RSS/Atom news feeds as JSON.")
+    parser.add_argument("--force", action="store_true", help="Bypass 15-minute cache")
+    args = parser.parse_args(argv)
+
+    if not args.force and CACHE_PATH.is_file():
+        age = time.time() - CACHE_PATH.stat().st_mtime
+        if age < CACHE_TTL:
+            print(CACHE_PATH.read_text(encoding="utf-8"))
+            return 0
+
+    feeds = DEFAULT_FEEDS
+    if CONFIG_PATH.is_file():
+        try:
+            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(cfg.get("feeds"), list) and cfg["feeds"]:
+                feeds = cfg["feeds"]
+        except (OSError, ValueError):
+            pass
+
+    all_items: list[dict] = []
+    errors: list[str] = []
+    for f in feeds:
+        try:
+            all_items.extend(_fetch_feed(f))
+        except Exception as exc:
+            errors.append(f"{f['label']}: {exc}")
+
+    all_items.sort(key=lambda x: x["ts"], reverse=True)
+    payload = {"items": all_items, "errors": errors, "updatedAt": int(time.time())}
+    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps(payload)
+    CACHE_PATH.write_text(raw, encoding="utf-8")
+    print(raw)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

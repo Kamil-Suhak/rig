@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Parse a handwritten math doodle image and solve it via Gemini Vision or agy."""
+
+import base64
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+PROMPT = (
+    "Read the handwritten math expression or equation in this image and solve it. "
+    "Return ONLY valid JSON with keys: "
+    '"expression" (string, the parsed math expression), '
+    '"result" (string, concise final answer), '
+    '"steps" (string, brief 1-2 line explanation), '
+    '"error" (string, empty if solved, or brief reason if unreadable/not math).'
+)
+
+
+def load_gemini_key() -> str:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key:
+        return key
+    conf = pathlib.Path.home() / ".config/environment.d/rig.conf"
+    if conf.exists():
+        for line in conf.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[7:].strip()
+            if line.startswith("GEMINI_API_KEY="):
+                val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                if val:
+                    return val
+    return ""
+
+
+def extract_json(text: str) -> dict:
+    cleaned = text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
+    if fence:
+        cleaned = fence.group(1)
+    else:
+        brace = re.search(r"\{.*\}", cleaned, re.DOTALL)
+        if brace:
+            cleaned = brace.group(0)
+    data = json.loads(cleaned)
+    return {
+        "expression": str(data.get("expression", "")).strip(),
+        "result": str(data.get("result", "")).strip(),
+        "steps": str(data.get("steps", "")).strip(),
+        "error": str(data.get("error", "")).strip(),
+    }
+
+
+def solve_with_gemini(image_bytes: bytes, api_key: str) -> dict:
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"gemini-3.5-flash-lite:generateContent?key={api_key}"
+    )
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": PROMPT},
+                    {
+                        "inline_data": {
+                            "mime_type": "image/png",
+                            "data": base64.b64encode(image_bytes).decode("ascii"),
+                        }
+                    },
+                ]
+            }
+        ],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.1,
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    candidates = body.get("candidates") or []
+    if not candidates:
+        return {"expression": "", "result": "", "steps": "", "error": "Empty Gemini response"}
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text = "".join(p.get("text", "") for p in parts)
+    return extract_json(text)
+
+
+def solve_with_agy(image_path: str) -> dict:
+    prompt = f"{PROMPT} Image file path: {image_path}"
+    proc = subprocess.run(
+        ["agy", "--model", "gemini-4-hydrogen-low", "--disable-slash-commands", "-p", prompt],
+        capture_output=True,
+        text=True,
+        timeout=35,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.strip() or proc.stdout.strip() or f"agy exited {proc.returncode}"
+        return {"expression": "", "result": "", "steps": "", "error": err[:160]}
+    return extract_json(proc.stdout)
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print(json.dumps({"expression": "", "result": "", "steps": "", "error": "Missing image path"}))
+        return 1
+
+    image_path = pathlib.Path(sys.argv[1])
+    if not image_path.exists():
+        print(json.dumps({"expression": "", "result": "", "steps": "", "error": "Image not found"}))
+        return 1
+
+    api_key = load_gemini_key()
+    if api_key:
+        try:
+            out = solve_with_gemini(image_path.read_bytes(), api_key)
+            print(json.dumps(out))
+            return 0
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError) as exc:
+            gemini_err = str(exc)
+    else:
+        gemini_err = "No GEMINI_API_KEY"
+
+    try:
+        out = solve_with_agy(str(image_path))
+        print(json.dumps(out))
+        return 0
+    except Exception as exc:
+        print(
+            json.dumps(
+                {
+                    "expression": "",
+                    "result": "",
+                    "steps": "",
+                    "error": f"Solve failed ({gemini_err}; fallback: {exc})",
+                }
+            )
+        )
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -89,49 +89,36 @@ def main(argv: list[str] | None = None) -> int:
         print("No worksets found.", file=sys.stderr)
         return 1
 
-    toggle_script = Path.home() / ".config" / "hypr" / "scripts" / "rofi-toggle.sh"
-    rofi = str(toggle_script) if toggle_script.is_file() else shutil.which("rofi")
-    if not rofi:
-        print("✖ workset-picker: 'rofi' not found in PATH.", file=sys.stderr)
-        return 1
-
-    menu_input = "\n".join(item["display"] for item in items)
-    res = subprocess.run(
-        [
-            rofi,
-            "-dmenu",
-            "-format",
-            "i",
-            "-i",
-            "-p",
-            "workset> ",
-            "-kb-custom-1",
-            "Alt+g",
-            "-mesg",
-            "Enter: open  ·  Alt+G: GitHub",
-            "-theme-str",
-            "window { width: 720px; }",
-        ],
-        input=menu_input,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if res.returncode not in (0, 10) or not res.stdout.strip():
-        return 0
-
-    try:
-        idx = int(res.stdout.strip())
-        chosen = items[idx]
-    except (ValueError, IndexError):
-        return 1
-
-    workset_bin = str(Path(__file__).resolve().parent / "workset")
-    subcmd = "gh" if res.returncode == 10 else "open"
-    cmd = [sys.executable, workset_bin, subcmd, chosen["name"]]
+    qs_dmenu = Path(__file__).resolve().parent / "qs-dmenu"
     if args.dry_run:
-        print(" ".join(cmd))
+        print(f"{qs_dmenu} --spec-json <workset-spec>")
         return 0
+
+    import json
+    import tempfile
+
+    spec = {
+        "prompt": "Workset",
+        "preset": "wide",
+        "message": "Enter: open  ·  Alt+G: GitHub",
+        "items": [{"label": item["name"], "sublabel": item["display"].removeprefix(item["name"]).strip(), "info": item["name"]} for item in items],
+    }
+    with tempfile.TemporaryDirectory(prefix="workset-qs-") as tmp:
+        spec_path = Path(tmp) / "spec.json"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        res = subprocess.run([sys.executable, str(qs_dmenu), "--spec-json", str(spec_path)], capture_output=True, text=True, check=False)
+        if res.returncode != 0 or not res.stdout.strip():
+            return 0
+        try:
+            chosen_data = json.loads(res.stdout.strip())
+        except ValueError:
+            return 1
+
+    name = str(chosen_data.get("info") or "").strip()
+    if not name:
+        return 0
+    subcmd = "gh" if chosen_data.get("action") == "gh" else "open"
+    cmd = [sys.executable, workset_bin, subcmd, name]
 
     subprocess.Popen(cmd, start_new_session=True)
     return 0

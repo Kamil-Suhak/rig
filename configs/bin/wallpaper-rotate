@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Rotate wallpapers via hyprpaper IPC while tracking state under ~/.local/state/rig."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+WALLPAPER_DIR = Path.home() / "Pictures" / "wallpapers"
+STATE_PATH = Path.home() / ".local" / "state" / "rig" / "wallpaper-state.json"
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def list_wallpapers(directory: Path = WALLPAPER_DIR) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    files = [
+        p
+        for p in sorted(directory.rglob("*"))
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTS
+    ]
+    return files
+
+
+def load_state() -> dict:
+    if STATE_PATH.is_file():
+        try:
+            data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (OSError, ValueError):
+            pass
+    return {"current": "", "history": [], "paused": False, "last_rotated": 0.0, "interval_sec": 1200}
+
+
+def save_state(state: dict) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    STATE_PATH.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+
+def apply_wallpaper(path: Path) -> bool:
+    proc = subprocess.run(
+        ["hyprctl", "hyprpaper", "wallpaper", f",{path},cover"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
+def set_current(path: Path, state: dict, record_history: bool = True) -> int:
+    if not path.is_file():
+        print(f"Wallpaper not found: {path}", file=sys.stderr)
+        return 1
+    if not apply_wallpaper(path):
+        print(f"Failed to set wallpaper: {path}", file=sys.stderr)
+        return 1
+    prev = str(state.get("current") or "")
+    if record_history and prev and prev != str(path):
+        hist = list(state.get("history") or [])
+        hist.append(prev)
+        state["history"] = hist[-25:]
+    state["current"] = str(path)
+    state["last_rotated"] = time.time()
+    save_state(state)
+    print(str(path))
+    return 0
+
+
+def cmd_next(state: dict, random_pick: bool = False) -> int:
+    walls = list_wallpapers()
+    if not walls:
+        print(f"No wallpapers found in {WALLPAPER_DIR}", file=sys.stderr)
+        return 1
+    cur = str(state.get("current") or "")
+    if random_pick and len(walls) > 1:
+        choices = [w for w in walls if str(w) != cur]
+        target = random.choice(choices)
+    else:
+        idx = next((i for i, w in enumerate(walls) if str(w) == cur), -1)
+        target = walls[(idx + 1) % len(walls)]
+    return set_current(target, state)
+
+
+def cmd_prev(state: dict) -> int:
+    hist = list(state.get("history") or [])
+    while hist:
+        prev = Path(hist.pop())
+        if prev.is_file():
+            state["history"] = hist
+            return set_current(prev, state, record_history=False)
+    walls = list_wallpapers()
+    if not walls:
+        return 1
+    cur = str(state.get("current") or "")
+    idx = next((i for i, w in enumerate(walls) if str(w) == cur), 0)
+    return set_current(walls[(idx - 1) % len(walls)], state, record_history=False)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="wallpaper-rotate", description="Manage rotating wallpapers via hyprpaper.")
+    parser.add_argument("action", nargs="?", default="status", choices=["next", "prev", "random", "set", "tick", "toggle", "status"])
+    parser.add_argument("path", nargs="?", help="Image path for 'set'")
+    parser.add_argument("--json", action="store_true", help="Output JSON for status")
+    args = parser.parse_args(argv)
+
+    state = load_state()
+    if args.action == "next":
+        return cmd_next(state, random_pick=False)
+    if args.action == "random":
+        return cmd_next(state, random_pick=True)
+    if args.action == "prev":
+        return cmd_prev(state)
+    if args.action == "set":
+        if not args.path:
+            print("Missing image path", file=sys.stderr)
+            return 1
+        return set_current(Path(args.path).expanduser(), state)
+    if args.action == "toggle":
+        state["paused"] = not bool(state.get("paused", False))
+        save_state(state)
+        print("paused" if state["paused"] else "active")
+        return 0
+    if args.action == "tick":
+        if state.get("paused"):
+            return 0
+        interval = float(state.get("interval_sec") or 1200)
+        elapsed = time.time() - float(state.get("last_rotated") or 0)
+        if state.get("current") and elapsed < interval - 5:
+            return 0
+        return cmd_next(state, random_pick=False)
+
+    walls = list_wallpapers()
+    payload = {
+        "current": str(state.get("current") or ""),
+        "paused": bool(state.get("paused", False)),
+        "interval_sec": int(state.get("interval_sec") or 1200),
+        "wallpapers": [{"name": w.name, "path": str(w)} for w in walls],
+    }
+    if args.json:
+        print(json.dumps(payload))
+    else:
+        print(f"current: {payload['current'] or 'unset'} ({'paused' if payload['paused'] else 'active'}, {len(walls)} files)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

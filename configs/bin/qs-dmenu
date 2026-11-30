@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Drop-in dmenu / multi-tab picker bridge for Quickshell's Launcher IPC."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="qs-dmenu", description="Query Quickshell Launcher in dmenu/spec mode.")
+    parser.add_argument("-p", "--prompt", default="Pick", help="Prompt placeholder")
+    parser.add_argument("-mesg", "--message", default="", help="Footer hint text")
+    parser.add_argument("--spec-json", help="Path to JSON spec file for multi-tabbed pickers")
+    parser.add_argument("--input", action="store_true", help="Free-text input mode (no stdin items)")
+    parser.add_argument("--preset", choices=["default", "compact", "wide", "input", "tiles"], default="default", help="Layout size preset")
+    parser.add_argument("--format", default="s", help="Output format: 's' (label) or 'i' (index)")
+    args, _unknown = parser.parse_known_args(argv)
+
+    with tempfile.TemporaryDirectory(prefix="qs-dmenu-") as tmp:
+        tmp_dir = Path(tmp)
+        spec_path = Path(args.spec_json) if args.spec_json else (tmp_dir / "spec.json")
+        res_path = tmp_dir / "result.json"
+
+        if not args.spec_json:
+            preset = "input" if args.input and args.preset == "default" else args.preset
+            if args.input:
+                spec = {"prompt": args.prompt, "message": args.message or "Enter: submit · Esc: cancel", "freeText": True, "preset": preset, "items": []}
+            else:
+                lines = [ln.rstrip("\r\n") for ln in sys.stdin.read().splitlines() if ln.strip()]
+                spec = {
+                    "prompt": args.prompt,
+                    "message": args.message,
+                    "preset": preset,
+                    "items": [{"label": ln, "info": ln} for ln in lines],
+                }
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+
+        proc = subprocess.run(
+            ["qs", "ipc", "call", "launcher", "dmenu", str(spec_path), str(res_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            print(proc.stderr.strip() or "✖ qs-dmenu: Quickshell IPC call failed.", file=sys.stderr)
+            return 1
+
+        deadline = time.monotonic() + 120.0
+        while time.monotonic() < deadline:
+            if res_path.is_file():
+                raw = res_path.read_text(encoding="utf-8", errors="replace").strip()
+                if raw:
+                    data = json.loads(raw)
+                    if data.get("action") == "cancel":
+                        return 1
+                    if args.spec_json:
+                        print(raw)
+                    elif args.format == "i":
+                        print(data.get("index", 0))
+                    else:
+                        print(data.get("label", ""))
+                    return 0
+            time.sleep(0.03)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

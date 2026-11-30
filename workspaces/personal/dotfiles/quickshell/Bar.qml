@@ -1,0 +1,721 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Hyprland
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
+import Quickshell.Services.SystemTray
+import Quickshell.Services.Mpris
+import Quickshell.Bluetooth
+import Quickshell.Networking
+import "components"
+import "popovers"
+
+Scope {
+    id: barScope
+
+    property string activePopover: ""
+    property string hoveredIcon: ""
+    property int audioRightMargin: 10
+    property int wifiRightMargin: 10
+    property int btRightMargin: 10
+    property int powerRightMargin: 10
+    property bool notifDnd: false
+    property int notifCount: 0
+    signal toggleNotifDrawer()
+
+    readonly property bool anyCardHovered: audioPop.cardHovered || wifiPop.cardHovered || btPop.cardHovered || powerPop.cardHovered || calPop.cardHovered
+
+    onAnyCardHoveredChanged: {
+        if (anyCardHovered) hoverCloseTimer.stop()
+        else if (hoveredIcon === "" && activePopover !== "" && activePopover !== "briefing") hoverCloseTimer.restart()
+    }
+
+    Timer {
+        id: hoverCloseTimer
+        interval: 180
+        onTriggered: {
+            if (barScope.hoveredIcon === "" && !barScope.anyCardHovered && barScope.activePopover !== "briefing") {
+                barScope.activePopover = ""
+            }
+        }
+    }
+
+    function positionPopover(name, item, win) {
+        if (!item || !win) return
+        var pop = name === "audio" ? audioPop : (name === "wifi" ? wifiPop : (name === "bluetooth" ? btPop : (name === "power" ? powerPop : null)))
+        if (!pop) return
+        var iconCenter = item.mapToItem(null, item.width / 2, 0).x
+        var distFromRight = (win.width - iconCenter) + 10
+        var margin = Math.max(10, Math.min(Math.max(10, win.width - pop.panelWidth + 10), Math.round(distFromRight - pop.panelWidth / 2)))
+        if (name === "audio") audioRightMargin = margin
+        else if (name === "wifi") wifiRightMargin = margin
+        else if (name === "bluetooth") btRightMargin = margin
+        else if (name === "power") powerRightMargin = margin
+    }
+
+    function togglePopover(name) {
+        hoverCloseTimer.stop()
+        activePopover = (activePopover === name) ? "" : name
+    }
+
+    function hoverEnter(name, item, win) {
+        hoverCloseTimer.stop()
+        positionPopover(name, item, win)
+        hoveredIcon = name
+        activePopover = name
+    }
+
+    function hoverExit(name) {
+        if (hoveredIcon === name) hoveredIcon = ""
+        if (hoveredIcon === "" && !anyCardHovered) hoverCloseTimer.restart()
+    }
+
+    AudioPopover {
+        id: audioPop
+        open: barScope.activePopover === "audio"
+        rightMargin: barScope.audioRightMargin
+        onDismissed: if (barScope.activePopover === "audio") barScope.activePopover = ""
+    }
+    NetworkPopover {
+        id: wifiPop
+        open: barScope.activePopover === "wifi"
+        rightMargin: barScope.wifiRightMargin
+        onDismissed: if (barScope.activePopover === "wifi") barScope.activePopover = ""
+    }
+    BluetoothPopover {
+        id: btPop
+        open: barScope.activePopover === "bluetooth"
+        rightMargin: barScope.btRightMargin
+        onDismissed: if (barScope.activePopover === "bluetooth") barScope.activePopover = ""
+    }
+    PowerPopover {
+        id: powerPop
+        open: barScope.activePopover === "power"
+        rightMargin: barScope.powerRightMargin
+        currentClass: barScope.powerClass
+        onModeSelected: (m) => {
+            barScope.powerClass = m
+            if (m === "low") { barScope.powerIcon = "󰌪"; barScope.powerText = "󰌪 Low" }
+            else if (m === "high") { barScope.powerIcon = "󰗑"; barScope.powerText = "󰗑 High" }
+            else if (m === "server") { barScope.powerIcon = "󰒍"; barScope.powerText = "󰒍 Server" }
+            else { barScope.powerIcon = "󰑐"; barScope.powerText = "󰑐 Auto" }
+        }
+        onModeChanged: powerProc.running = true
+        onDismissed: if (barScope.activePopover === "power") barScope.activePopover = ""
+    }
+    CalendarPopover {
+        id: calPop
+        open: barScope.activePopover === "calendar"
+        onDismissed: if (barScope.activePopover === "calendar") barScope.activePopover = ""
+    }
+    BriefingPopover {
+        open: barScope.activePopover === "briefing"
+        onToggleRequested: barScope.togglePopover("briefing")
+        onDismissed: if (barScope.activePopover === "briefing") barScope.activePopover = ""
+    }
+
+    PwObjectTracker {
+        objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
+    }
+
+    SystemClock {
+        id: sysClock
+        precision: SystemClock.Minutes
+    }
+
+    // Shared power-mode status polled from existing power-mode.sh
+    property string powerText: "󰑐 Auto"
+    property string powerIcon: "󰑐"
+    property string powerTooltip: ""
+    property string powerClass: "auto"
+
+    Process {
+        id: powerProc
+        command: ["/bin/sh", "-c", "~/.config/hypr/scripts/power-mode.sh status"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var parsed = JSON.parse(this.text.trim())
+                    barScope.powerText = parsed.text || "󰑐 Auto"
+                    barScope.powerIcon = barScope.powerText.split(" ")[0] || "󰑐"
+                    barScope.powerTooltip = parsed.tooltip || ""
+                    barScope.powerClass = parsed.class || "auto"
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 8000
+        running: true
+        repeat: true
+        onTriggered: powerProc.running = true
+    }
+
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            id: barWin
+            required property var modelData
+            screen: modelData
+
+            readonly property bool compact: modelData.name === "eDP-1"
+            readonly property var hyprMon: Hyprland.monitorFor(modelData)
+
+            visible: !(hyprMon && hyprMon.activeWorkspace && hyprMon.activeWorkspace.hasFullscreen)
+            aboveWindows: false
+
+            anchors {
+                top: true
+                left: true
+                right: true
+            }
+            margins {
+                top: 6
+                left: 10
+                right: 10
+            }
+            implicitHeight: compact ? 34 : 38
+            color: "transparent"
+
+            // --- Left Island: Workspaces + Active Window ---
+            GlassSurface {
+                id: leftIsland
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                implicitWidth: leftRow.implicitWidth + 20
+
+                RowLayout {
+                    id: leftRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Repeater {
+                        model: Hyprland.workspaces
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool onThisMonitor: !modelData.monitor || !barWin.hyprMon || modelData.monitor.name === barWin.hyprMon.name
+                            visible: onThisMonitor
+                            implicitWidth: visible ? 26 : 0
+                            implicitHeight: 24
+                            radius: Theme.radiusPill
+                            color: modelData.active ? "transparent" : (wsMouse.containsMouse ? Theme.bgHover : "transparent")
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                visible: modelData.active
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: Theme.auroraStart }
+                                    GradientStop { position: 1.0; color: Theme.auroraEnd }
+                                }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.id
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBar
+                                font.bold: modelData.active
+                                color: modelData.active ? "#0e141b" : (modelData.urgent ? Theme.coral : Theme.textMuted)
+                            }
+
+                            MouseArea {
+                                id: wsMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Hyprland.usingLua
+                                    ? Hyprland.dispatch("hl.dsp.focus({ workspace = " + modelData.id + " })")
+                                    : modelData.activate()
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 1
+                        height: 14
+                        color: Theme.borderSubtle
+                        visible: windowTitleText.text !== ""
+                    }
+
+                    Text {
+                        id: windowTitleText
+                        readonly property var activeWin: Hyprland.activeToplevel
+                        text: activeWin && (!barWin.hyprMon || !activeWin.monitor || activeWin.monitor.name === barWin.hyprMon.name) ? activeWin.title : ""
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeBar
+                        color: Theme.textPrimary
+                        elide: Text.ElideRight
+                        Layout.maximumWidth: barWin.compact ? 260 : 420
+                        visible: text !== ""
+                    }
+                }
+            }
+
+            // --- Center Island: Clock + MPRIS Media Pill ---
+            GlassSurface {
+                id: centerIsland
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                implicitWidth: centerRow.implicitWidth + 24
+
+                readonly property var player: {
+                    var list = Mpris.players ? Mpris.players.values : []
+                    for (var i = 0; i < list.length; i++) {
+                        if (list[i] && list[i].isPlaying) return list[i]
+                    }
+                    return list.length > 0 ? list[0] : null
+                }
+
+                RowLayout {
+                    id: centerRow
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Rectangle {
+                        implicitHeight: 24
+                        implicitWidth: clockRow.implicitWidth + 10
+                        radius: Theme.radiusPill
+                        color: clockMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                        RowLayout {
+                            id: clockRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text {
+                                text: Qt.formatDateTime(sysClock.date, "HH:mm")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBar
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
+                            Text {
+                                text: "·"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBar
+                                color: Theme.cyan
+                            }
+                            Text {
+                                text: Qt.formatDateTime(sysClock.date, "ddd dd MMM")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBar
+                                color: Theme.textMuted
+                            }
+                        }
+
+                        MouseArea {
+                            id: clockMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: barScope.hoverEnter("calendar")
+                            onExited: barScope.hoverExit("calendar")
+                            onClicked: barScope.togglePopover("calendar")
+                        }
+                    }
+
+                    Rectangle {
+                        width: 1
+                        height: 14
+                        color: Theme.borderSubtle
+                        visible: centerIsland.player !== null && (centerIsland.player.trackTitle || "") !== ""
+                    }
+
+                    Rectangle {
+                        visible: centerIsland.player !== null && (centerIsland.player.trackTitle || "") !== ""
+                        implicitHeight: 24
+                        implicitWidth: mediaRow.implicitWidth + 12
+                        radius: Theme.radiusPill
+                        color: mediaMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                        RowLayout {
+                            id: mediaRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text {
+                                text: centerIsland.player && centerIsland.player.isPlaying ? "󰏤" : "󰐊"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 14
+                                color: centerIsland.player && centerIsland.player.isPlaying ? Theme.mint : Theme.cyan
+                            }
+                            Text {
+                                readonly property string artist: centerIsland.player ? (centerIsland.player.trackArtist || "") : ""
+                                readonly property string title: centerIsland.player ? (centerIsland.player.trackTitle || "") : ""
+                                text: artist !== "" ? (artist + " — " + title) : title
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.textPrimary
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: barWin.compact ? 190 : 280
+                            }
+                        }
+
+                        MouseArea {
+                            id: mediaMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (mouse) => {
+                                if (!centerIsland.player) return
+                                if (mouse.button === Qt.RightButton) centerIsland.player.next()
+                                else centerIsland.player.togglePlaying()
+                            }
+                            onWheel: (wheel) => {
+                                if (!centerIsland.player) return
+                                if (wheel.angleDelta.y > 0) centerIsland.player.previous()
+                                else centerIsland.player.next()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- Right Island: BT, Network, Volume, Power Mode, Sep, Battery, Tray ---
+            GlassSurface {
+                id: rightIsland
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                implicitWidth: rightRow.implicitWidth + 20
+
+                RowLayout {
+                    id: rightRow
+                    anchors.centerIn: parent
+                    spacing: 4
+
+                    // Briefing
+                    Rectangle {
+                        implicitHeight: 26
+                        implicitWidth: briefText.implicitWidth + 12
+                        radius: Theme.radiusPill
+                        color: briefMouse.containsMouse || barScope.activePopover === "briefing" ? Theme.bgHover : "transparent"
+
+                        Text {
+                            id: briefText
+                            anchors.centerIn: parent
+                            text: "󰖟"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeIcon
+                            color: barScope.activePopover === "briefing" ? Theme.cyan : Theme.textMuted
+                        }
+                        MouseArea {
+                            id: briefMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: barScope.togglePopover("briefing")
+                        }
+                    }
+
+                    // Bluetooth
+                    Rectangle {
+                        id: btBtn
+                        readonly property var adapter: Bluetooth.defaultAdapter
+                        readonly property bool btEnabled: adapter ? adapter.enabled : false
+                        readonly property var connectedDevs: {
+                            var out = []
+                            var devs = Bluetooth.devices ? Bluetooth.devices.values : []
+                            for (var i = 0; i < devs.length; i++) {
+                                if (devs[i].connected) out.push(devs[i])
+                            }
+                            return out
+                        }
+                        readonly property bool hasConn: connectedDevs.length > 0
+                        implicitHeight: 26
+                        implicitWidth: btRow.implicitWidth + 14
+                        radius: Theme.radiusPill
+                        color: btMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                        RowLayout {
+                            id: btRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text {
+                                text: !parent.parent.btEnabled ? "󰂲" : (parent.parent.hasConn ? "󰂱" : "󰂯")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeIcon
+                                color: parent.parent.hasConn ? Theme.cyan : Theme.textMuted
+                            }
+                            Text {
+                                visible: !barWin.compact && parent.parent.hasConn
+                                text: parent.parent.hasConn ? parent.parent.connectedDevs[0].deviceName : ""
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBar
+                                color: Theme.cyan
+                            }
+                        }
+                        MouseArea {
+                            id: btMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: barScope.hoverEnter("bluetooth", btBtn, barWin)
+                            onExited: barScope.hoverExit("bluetooth")
+                            onClicked: {
+                                barScope.positionPopover("bluetooth", btBtn, barWin)
+                                barScope.togglePopover("bluetooth")
+                            }
+                        }
+                    }
+
+                    // Network
+                    Rectangle {
+                        id: netBtn
+                        readonly property var netDevs: Networking.devices ? Networking.devices.values : []
+                        readonly property bool ethConn: {
+                            for (var i = 0; i < netDevs.length; i++) {
+                                if (netDevs[i].type === DeviceType.Wired && netDevs[i].connected) return true
+                            }
+                            return false
+                        }
+                        readonly property bool wifiConn: {
+                            for (var i = 0; i < netDevs.length; i++) {
+                                if (netDevs[i].type === DeviceType.Wifi && netDevs[i].connected) return true
+                            }
+                            return false
+                        }
+                        readonly property bool online: ethConn || wifiConn
+                        implicitHeight: 26
+                        implicitWidth: netText.implicitWidth + 14
+                        radius: Theme.radiusPill
+                        color: netMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                        Text {
+                            id: netText
+                            anchors.centerIn: parent
+                            text: parent.ethConn ? "󰈀" : (parent.wifiConn ? "󰤨" : "󰤭")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeIcon
+                            color: parent.online ? Theme.mint : Theme.coral
+                        }
+                        MouseArea {
+                            id: netMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: barScope.hoverEnter("wifi", netBtn, barWin)
+                            onExited: barScope.hoverExit("wifi")
+                            onClicked: {
+                                barScope.positionPopover("wifi", netBtn, barWin)
+                                barScope.togglePopover("wifi")
+                            }
+                        }
+                    }
+
+                    // Volume (PipeWire)
+                    Rectangle {
+                        id: volBtn
+                        readonly property var sink: Pipewire.defaultAudioSink
+                        readonly property bool isMuted: sink && sink.audio ? sink.audio.muted : false
+                        readonly property real vol: sink && sink.audio ? sink.audio.volume : 0
+                        readonly property int pct: Math.round(vol * 100)
+                        implicitHeight: 26
+                        implicitWidth: volRow.implicitWidth + 14
+                        radius: Theme.radiusPill
+                        color: volMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                        RowLayout {
+                            id: volRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text {
+                                text: parent.parent.isMuted ? "󰖁" : (parent.parent.pct < 33 ? "󰕿" : (parent.parent.pct < 66 ? "󰖀" : "󰕾"))
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeIcon
+                                color: parent.parent.isMuted ? Theme.textMuted : Theme.textPrimary
+                            }
+                            Text {
+                                visible: !barWin.compact
+                                text: parent.parent.isMuted ? "muted" : (parent.parent.pct + "%")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBar
+                                color: parent.parent.isMuted ? Theme.textMuted : Theme.textPrimary
+                            }
+                        }
+                        MouseArea {
+                            id: volMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: barScope.hoverEnter("audio", volBtn, barWin)
+                            onExited: barScope.hoverExit("audio")
+                            onClicked: (mouse) => {
+                                if (mouse.button === Qt.MiddleButton && parent.sink && parent.sink.audio) {
+                                    parent.sink.audio.muted = !parent.sink.audio.muted
+                                } else {
+                                    barScope.positionPopover("audio", volBtn, barWin)
+                                    barScope.togglePopover("audio")
+                                }
+                            }
+                            onWheel: (wheel) => {
+                                if (parent.sink && parent.sink.audio) {
+                                    var step = wheel.angleDelta.y > 0 ? 0.05 : -0.05
+                                    parent.sink.audio.volume = Math.max(0, Math.min(1.5, parent.sink.audio.volume + step))
+                                }
+                            }
+                        }
+                    }
+
+                    // Power Mode
+                    Rectangle {
+                        id: pwrBtn
+                        implicitHeight: 26
+                        implicitWidth: pwrText.implicitWidth + 14
+                        radius: Theme.radiusPill
+                        color: pwrMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                        Text {
+                            id: pwrText
+                            anchors.centerIn: parent
+                            text: barWin.compact ? barScope.powerIcon : barScope.powerText
+                            font.family: Theme.fontFamily
+                            font.pixelSize: barWin.compact ? Theme.fontSizeIcon : Theme.fontSizeBar
+                            color: {
+                                if (barScope.powerClass === "server") return Theme.violet
+                                if (barScope.powerClass === "high") return Theme.amber
+                                if (barScope.powerClass === "low") return Theme.mint
+                                return Theme.cyan
+                            }
+                        }
+                        MouseArea {
+                            id: pwrMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: barScope.hoverEnter("power", pwrBtn, barWin)
+                            onExited: barScope.hoverExit("power")
+                            onClicked: {
+                                barScope.positionPopover("power", pwrBtn, barWin)
+                                barScope.togglePopover("power")
+                            }
+                        }
+                    }
+
+                    // Vertical separator
+                    Rectangle {
+                        width: 1
+                        height: 14
+                        color: Theme.borderSubtle
+                    }
+
+                    // Battery (no blue hover)
+                    Item {
+                        readonly property var bat: UPower.displayDevice
+                        readonly property int pct: bat ? Math.round(bat.percentage <= 1.0 ? bat.percentage * 100 : bat.percentage) : 100
+                        readonly property bool charging: bat ? (bat.state === UPowerDeviceState.Charging || bat.state === UPowerDeviceState.FullyCharged) : false
+                        implicitHeight: 26
+                        implicitWidth: batRow.implicitWidth + 10
+
+                        RowLayout {
+                            id: batRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text {
+                                text: {
+                                    if (parent.parent.charging) return "󰂄"
+                                    if (parent.parent.pct <= 15) return "󰁺"
+                                    if (parent.parent.pct <= 35) return "󰁼"
+                                    if (parent.parent.pct <= 60) return "󰁾"
+                                    if (parent.parent.pct <= 85) return "󰂀"
+                                    return "󰁹"
+                                }
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeIcon
+                                color: {
+                                    if (parent.parent.charging) return Theme.mint
+                                    if (parent.parent.pct <= 12) return Theme.coral
+                                    if (parent.parent.pct <= 25) return Theme.amber
+                                    return Theme.textPrimary
+                                }
+                            }
+                            Text {
+                                visible: !barWin.compact
+                                text: parent.parent.pct + "%"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBar
+                                color: Theme.textPrimary
+                            }
+                        }
+                    }
+
+                    // Notification Bell
+                    Rectangle {
+                        implicitHeight: 26
+                        implicitWidth: bellRow.implicitWidth + 12
+                        radius: Theme.radiusPill
+                        color: bellMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                        RowLayout {
+                            id: bellRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text {
+                                text: barScope.notifDnd ? "󰂛" : "󰂚"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeIcon
+                                color: barScope.notifDnd ? Theme.amber : (barScope.notifCount > 0 ? Theme.cyan : Theme.textMuted)
+                            }
+                            Text {
+                                visible: barScope.notifCount > 0
+                                text: barScope.notifCount
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: true
+                                color: Theme.cyan
+                            }
+                        }
+
+                        MouseArea {
+                            id: bellMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: barScope.toggleNotifDrawer()
+                        }
+                    }
+
+                    // System Tray
+                    Repeater {
+                        model: SystemTray.items
+                        delegate: Item {
+                            required property var modelData
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            Image {
+                                anchors.centerIn: parent
+                                width: 15
+                                height: 15
+                                sourceSize: Qt.size(16, 16)
+                                source: modelData.icon
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: (mouse) => {
+                                    if (mouse.button === Qt.RightButton && modelData.hasMenu) {
+                                        var pos = mapToItem(null, mouse.x, mouse.y)
+                                        modelData.display(barWin, pos.x, pos.y)
+                                    } else {
+                                        modelData.activate()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

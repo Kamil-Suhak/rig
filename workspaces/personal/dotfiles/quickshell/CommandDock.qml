@@ -16,7 +16,18 @@ Scope {
     property string query: ""
     property int selectedIndex: 0
     property int agyTabIdx: 0 // 0 = agy, 1 = ask
+    property int ggTabIdx: 0  // 0 = gmail, 1 = drive
     property string briefSource: "all" // "all" | "arch" | "deepmind" | "poe2"
+
+    // Google Workspace (/gg) state
+    property var ggData: ({ gmail: [], drive: [] })
+    property bool ggLoading: false
+    property string ggError: ""
+    property string ggStatusMsg: ""
+    property string ggEmailSubject: ""
+    property string ggEmailBody: ""
+    property string ggEmailUrl: ""
+    property bool ggEmailLoading: false
 
     // Target screen: bottomScreen for edge-hover, focusedScreen for keyboard
     property var targetScreen: bottomScreen
@@ -25,6 +36,9 @@ Scope {
     property var hiddenIds: ({})
     property var cbEntries: []
     property var agyData: ({ agy: [], ask: [] })
+    property var agyUsage: null
+    property bool agyUsageLoading: false
+    property string agyUsageError: ""
     property var wsEntries: []
     property var noteEntries: []
     property var wpData: ({ current: "", paused: false, wallpapers: [] })
@@ -125,6 +139,8 @@ Scope {
         { cmd: "/wp",       desc: "Rotate or pick wallpaper",            glyph: "󰸉", accent: Theme.violet, needsArg: false, instant: false },
         { cmd: "/math",     desc: "Math doodle scratchpad",              glyph: "󰃬", accent: Theme.cyan,   needsArg: false, instant: false },
         { cmd: "/brief",    desc: "News & RSS briefing",                 glyph: "󰖟", accent: Theme.mint,   needsArg: false, instant: false },
+        { cmd: "/gg",       desc: "Gmail & Google Drive",                glyph: "󰊭", accent: Theme.cyan,   needsArg: false, instant: false },
+        { cmd: "/vc",       desc: "Obsidian vault cleanup (ask)",        glyph: "󰃢", accent: Theme.mint,   needsArg: false, instant: true },
         { cmd: "/overview", desc: "Workspace overview",                  glyph: "󰖲", accent: Theme.amber,  needsArg: false, instant: true },
         { cmd: "/lock",     desc: "Lock screen",                         glyph: "󰌾", accent: Theme.coral,  needsArg: false, instant: true },
         { cmd: "/update",   desc: "Update system (aur-safe)",            glyph: "󰚰", accent: Theme.mint,   needsArg: false, instant: true }
@@ -177,6 +193,7 @@ Scope {
             if (verb === "/wp" || verb === "/wall" || verb === "/wallpaper") return { mode: "wp", filter: arg.toLowerCase() }
             if (verb === "/math") return { mode: "math", filter: arg }
             if (verb === "/brief" || verb === "/news") return { mode: "brief", filter: arg.toLowerCase() }
+            if (verb === "/gg" || verb === "/google") return { mode: "gg", filter: arg.toLowerCase() }
             return { mode: "commands", filter: trimmed.toLowerCase() }
         }
 
@@ -187,15 +204,19 @@ Scope {
 
     readonly property string activeMode: parsedQuery.mode
     readonly property string activeFilter: parsedQuery.filter
-    readonly property bool usesListPanel: activeMode !== "vs" && activeMode !== "ask" && activeMode !== "shell" && activeMode !== "math" && activeMode !== "grab" && activeMode !== "detect" && activeMode !== "idle"
+    readonly property bool usesListPanel: activeMode !== "vs" && activeMode !== "ask" && activeMode !== "shell" && activeMode !== "math" && activeMode !== "grab" && activeMode !== "detect" && activeMode !== "gg" && activeMode !== "idle"
 
     onActiveModeChanged: {
         selectedIndex = 0
         if (activeMode === "cb") cbProc.running = true
-        else if (activeMode === "agy") agyProc.running = true
+        else if (activeMode === "agy") {
+            agyProc.running = true
+            refreshAgyUsage()
+        }
         else if (activeMode === "ws") wsProc.running = true
         else if (activeMode === "note") noteProc.running = true
         else if (activeMode === "wp") wpProc.running = true
+        else if (activeMode === "gg" && !ggLoading && ggData.gmail.length === 0 && ggData.drive.length === 0) refreshGoogle()
         else if (activeMode === "brief" && briefEntries.length === 0 && !briefLoading) {
             refreshBrief(false)
         }
@@ -209,6 +230,89 @@ Scope {
 
     function triggerCopiedReset() {
         copiedResetTimer.restart()
+    }
+
+    function refreshGoogle() {
+        if (ggLoading) return
+        ggLoading = true
+        ggError = ""
+        ggStatusMsg = ""
+        ggFetchProc.running = true
+    }
+
+    function openGgEmail(threadId) {
+        if (!threadId || ggEmailLoading) return
+        ggEmailLoading = true
+        ggEmailBody = ""
+        ggEmailSubject = ""
+        ggEmailUrl = ""
+        ggEmailProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/gg-helper", "email", threadId]
+        ggEmailProc.running = true
+    }
+
+    function downloadGgFile(fileId, name, mime) {
+        if (!fileId) return
+        ggStatusMsg = "Downloading " + name + "..."
+        ggDownloadProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/gg-helper", "download", fileId, name, mime || ""]
+        ggDownloadProc.running = true
+    }
+
+    Process {
+        id: ggFetchProc
+        command: ["python3", "/home/kamils/code/projects/rig/configs/bin/gg-helper", "fetch"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                dockScope.ggLoading = false
+                try {
+                    var res = JSON.parse(this.text)
+                    dockScope.ggData = { gmail: res.gmail || [], drive: res.drive || [] }
+                    dockScope.ggError = res.error || ""
+                } catch (e) {
+                    dockScope.ggError = "Failed to parse Google Workspace output"
+                }
+            }
+        }
+    }
+
+    Process {
+        id: ggEmailProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                dockScope.ggEmailLoading = false
+                try {
+                    var res = JSON.parse(this.text)
+                    if (res.ok) {
+                        dockScope.ggEmailSubject = res.subject || ""
+                        dockScope.ggEmailUrl = res.viewUrl || ""
+                        dockScope.ggEmailBody = res.body || "(Empty)"
+                    } else {
+                        dockScope.ggError = res.error || "Failed to load email"
+                    }
+                } catch (e) {
+                    dockScope.ggError = "Invalid email response"
+                }
+            }
+        }
+    }
+
+    Process {
+        id: ggDownloadProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var res = JSON.parse(this.text)
+                    if (res.ok) {
+                        dockScope.ggStatusMsg = "Saved & copied: " + res.path
+                    } else {
+                        dockScope.ggStatusMsg = ""
+                        dockScope.ggError = res.error || "Download failed"
+                    }
+                } catch (e) {
+                    dockScope.ggStatusMsg = ""
+                    dockScope.ggError = "Download failed"
+                }
+            }
+        }
     }
 
     function refreshBrief(force) {
@@ -228,6 +332,7 @@ Scope {
         query = prefill || ""
         selectedIndex = 0
         open = true
+        if (activeMode === "cb") cbProc.running = true
         focusTimer.restart()
     }
 
@@ -336,9 +441,19 @@ Scope {
                     var data = JSON.parse(this.text)
                     dockScope.cbEntries = (data.clipboardHistory || []).slice(0, 60)
                 } catch (e) {
-                    dockScope.cbEntries = []
+                    // Ignore transient parse errors if clipse is mid-write
                 }
             }
+        }
+    }
+
+    Timer {
+        id: cbRefreshTimer
+        interval: 500
+        repeat: true
+        running: dockScope.open && dockScope.activeMode === "cb"
+        onTriggered: {
+            if (!cbProc.running) cbProc.running = true
         }
     }
 
@@ -351,6 +466,74 @@ Scope {
                     dockScope.agyData = JSON.parse(this.text)
                 } catch (e) {
                     dockScope.agyData = { agy: [], ask: [] }
+                }
+            }
+        }
+    }
+
+    function refreshAgyUsage() {
+        if (agyUsageProc.running) return
+        agyUsageLoading = true
+        agyUsageError = ""
+        agyUsageProc.running = true
+    }
+
+    Process {
+        id: agyUsageProc
+        command: ["agy", "usage", "--output-format", "json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                dockScope.agyUsageLoading = false
+                try {
+                    var parsed = JSON.parse(this.text)
+                    var groups = (parsed && parsed.command && parsed.command.data && parsed.command.data.groups) || []
+                    var gemini = null
+                    for (var i = 0; i < groups.length; i++) {
+                        if ((groups[i].name || "").indexOf("Gemini") !== -1) {
+                            gemini = groups[i]
+                            break
+                        }
+                    }
+                    if (!gemini) {
+                        if (!dockScope.agyUsage) dockScope.agyUsageError = "quota unavailable"
+                        return
+                    }
+                    var fiveH = null
+                    var weekly = null
+                    var weeklyExact = null
+                    var weeklyResetMs = 0
+                    var buckets = gemini.buckets || []
+                    for (var j = 0; j < buckets.length; j++) {
+                        var b = buckets[j]
+                        var frac = b.remaining_fraction !== undefined ? b.remaining_fraction : 1
+                        var pct = Math.round(frac * 100)
+                        if (b.window === "5h") {
+                            fiveH = pct
+                        } else if (b.window === "weekly") {
+                            weekly = pct
+                            weeklyExact = frac * 100
+                            if (b.reset_time) {
+                                var t = Date.parse(b.reset_time)
+                                if (!isNaN(t)) weeklyResetMs = t
+                            }
+                        }
+                    }
+                    var daysLeft = 7
+                    if (weeklyResetMs > Date.now()) {
+                        daysLeft = Math.max(1, Math.floor((weeklyResetMs - Date.now()) / 86400000))
+                    }
+                    var perDayPct = weeklyExact !== null ? Math.round(weeklyExact / daysLeft) : null
+                    dockScope.agyUsage = {
+                        weeklyPct: weekly,
+                        fiveHPct: fiveH,
+                        perDayPct: perDayPct,
+                        daysLeft: daysLeft
+                    }
+                    dockScope.agyUsageError = ""
+                } catch (e) {
+                    if (!dockScope.agyUsage) {
+                        dockScope.agyUsageError = "quota unavailable"
+                    }
                 }
             }
         }
@@ -508,6 +691,41 @@ Scope {
                         accent: Theme.mint,
                         rawItem: ce
                     })
+                }
+            }
+            return out
+        }
+
+        if (activeMode === "gg") {
+            if (ggTabIdx === 0) {
+                var emails = ggData.gmail || []
+                for (i = 0; i < emails.length; i++) {
+                    var em = emails[i]
+                    var emHay = ((em.subject || "") + " " + (em.sender || "") + " " + (em.snippet || "")).toLowerCase()
+                    if (!fl || emHay.indexOf(fl) !== -1) {
+                        out.push({
+                            label: em.subject || "(No subject)",
+                            sublabel: (em.sender || "") + (em.date ? (" · " + em.date) : ""),
+                            glyph: "󰇮",
+                            accent: Theme.cyan,
+                            ggEmailId: em.id
+                        })
+                    }
+                }
+            } else {
+                var files = ggData.drive || []
+                for (i = 0; i < files.length; i++) {
+                    var df = files[i]
+                    var dfHay = ((df.name || "") + " " + (df.kind || "")).toLowerCase()
+                    if (!fl || dfHay.indexOf(fl) !== -1) {
+                        out.push({
+                            label: df.name || "untitled",
+                            sublabel: (df.kind || "file") + (df.modifiedTime ? (" · " + df.modifiedTime) : ""),
+                            glyph: "󰊶",
+                            accent: Theme.mint,
+                            ggFile: df
+                        })
+                    }
                 }
             }
             return out
@@ -805,7 +1023,7 @@ Scope {
 
     readonly property int panelWidth: {
         if (activeMode === "vs") return 540
-        if (activeMode === "ask" || activeMode === "shell" || activeMode === "math" || activeMode === "brief" || activeMode === "grab") return 640
+        if (activeMode === "ask" || activeMode === "shell" || activeMode === "math" || activeMode === "brief" || activeMode === "grab" || activeMode === "gg") return 680
         if (activeMode === "agy" || activeMode === "cb" || activeMode === "ws" || activeMode === "win" || activeMode === "detect") return 640
         return 580
     }
@@ -813,6 +1031,7 @@ Scope {
     readonly property int panelHeight: {
         if (activeMode === "idle") return 0
         if (activeMode === "math") return 420
+        if (activeMode === "gg") return 420
         if (activeMode === "grab") {
             if (grabImagePath === "") return 68
             if (askLoading || askOutput !== "") return 380
@@ -830,7 +1049,7 @@ Scope {
             return Math.min(340, 20 + rows * 102)
         }
         if (items.length === 0) return 58
-        var headerH = ((activeMode === "agy" || activeMode === "brief" || activeMode === "note") ? 36 : 0) + 18
+        var headerH = (activeMode === "agy" ? 68 : ((activeMode === "brief" || activeMode === "note") ? 36 : 0)) + 18
         var rowH = (activeMode === "cb" || activeMode === "wp") ? 46 : 38
         return Math.min(380, headerH + items.length * rowH)
     }
@@ -948,7 +1167,10 @@ Scope {
     function runInstantSlash(cmdStr) {
         if (cmdStr === "/overview") { closeDock(); openOverview() }
         else if (cmdStr === "/lock") { closeDock(); openLock() }
-        else if (cmdStr === "/update") {
+        else if (cmdStr === "/vc") {
+            closeDock()
+            spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "python3 /home/kamils/code/projects/rig/configs/bin/ask-helper run --engine agy --vault-cleanup; printf '\\n[Press Enter to close] '; read -r _"])
+        } else if (cmdStr === "/update") {
             closeDock()
             spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "~/.local/bin/aur-safe"])
         }
@@ -989,6 +1211,12 @@ Scope {
 
         if (it.inboxText) {
             saveQuickNote(it.inboxText)
+            return
+        }
+
+        if (activeMode === "gg") {
+            if (it.ggEmailId) openGgEmail(it.ggEmailId)
+            else if (it.ggFile) downloadGgFile(it.ggFile.id, it.ggFile.name, it.ggFile.mimeType)
             return
         }
 
@@ -1257,6 +1485,13 @@ Scope {
 
                 Loader {
                     anchors.fill: parent
+                    active: dockScope.activeMode === "gg"
+                    visible: active
+                    sourceComponent: DockGooglePanel { dock: dockScope }
+                }
+
+                Loader {
+                    anchors.fill: parent
                     active: dockScope.usesListPanel
                     visible: active
                     sourceComponent: DockListPanel { dock: dockScope }
@@ -1316,6 +1551,7 @@ Scope {
                                 if (dockScope.activeMode === "ask") return "󰭹 ask"
                                 if (dockScope.activeMode === "math") return "󰃬 math"
                                 if (dockScope.activeMode === "brief") return "󰖟 brief"
+                                if (dockScope.activeMode === "gg") return "󰊭 gg"
                                 if (dockScope.activeMode === "win") return "󰖲 win"
                                 if (dockScope.activeMode === "shell") return "󰆍 sh"
                                 if (dockScope.activeMode === "ws") return "󰉋 ws"
@@ -1381,6 +1617,13 @@ Scope {
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "cb" && dockScope.activeFilter === "") {
                                 dockScope.query = "/agy"
+                                ev.accepted = true
+                            } else if (dockScope.activeMode === "gg") {
+                                dockScope.ggEmailBody = ""
+                                dockScope.ggEmailSubject = ""
+                                dockScope.ggEmailUrl = ""
+                                dockScope.ggTabIdx = (dockScope.ggTabIdx + 1) % 2
+                                dockScope.selectedIndex = 0
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "agy") {
                                 dockScope.agyTabIdx = (dockScope.agyTabIdx + 1) % 2

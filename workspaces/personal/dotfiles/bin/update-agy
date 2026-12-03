@@ -13,8 +13,11 @@ fi
 latest="$(gh release view --repo google-antigravity/antigravity-cli --json tagName -q .tagName)"
 latest="${latest#v}"
 
-current="$(sed -n 's/^pkgver=//p' "$pkgbuild" | head -n1)"
-if [[ "$current" == "$latest" ]] && pacman -Q antigravity-cli 2>/dev/null | grep -q " $latest-"; then
+installed="$(pacman -Q antigravity-cli 2>/dev/null | awk '{print $2}' | cut -d- -f1 || true)"
+pkgbuild_ver="$(sed -n 's/^pkgver=//p' "$pkgbuild" | head -n1)"
+current="${installed:-$pkgbuild_ver}"
+
+if [[ "$installed" == "$latest" ]]; then
   echo "antigravity-cli is already up to date ($latest)"
   exit 0
 fi

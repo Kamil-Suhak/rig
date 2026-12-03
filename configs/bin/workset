@@ -1083,7 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.what_if:
                 print(ctext(f"WHAT-IF: Open {url} in brave", "cyan"))
                 return 0
-            if not open_external_url(url, prefer_browsers=("brave", "brave-browser"), detach=True):
+            if not open_external_url(url, prefer_browsers=("brave-origin", "brave", "brave-browser"), detach=True):
                 raise FileNotFoundError("No browser or URL opener found ('brave', 'xdg-open', 'wslview', or Windows interop).")
             print(ctext(f"✓ Opened {url}", "green"))
             return 0

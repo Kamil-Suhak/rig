@@ -17,6 +17,14 @@ fi
 
 export RIG_ASK_ENGINE="copilot"
 
+if [ -z "${EDITOR:-}" ]; then
+    if command -v micro >/dev/null 2>&1; then
+        export EDITOR=micro
+    elif command -v nano >/dev/null 2>&1; then
+        export EDITOR=nano
+    fi
+fi
+
 # @cmd: azwho — Show active Azure CLI subscription, tenant, and signed-in user
 azwho() {
     if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "-Help" ]; then

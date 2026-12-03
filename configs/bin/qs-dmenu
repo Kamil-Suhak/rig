@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-mesg", "--message", default="", help="Footer hint text")
     parser.add_argument("--spec-json", help="Path to JSON spec file for multi-tabbed pickers")
     parser.add_argument("--input", action="store_true", help="Free-text input mode (no stdin items)")
-    parser.add_argument("--preset", choices=["default", "compact", "wide", "input", "tiles"], default="default", help="Layout size preset")
+    parser.add_argument("--preset", choices=["default", "compact", "wide", "input", "tiles", "row"], default="default", help="Layout size preset")
     parser.add_argument("--format", default="s", help="Output format: 's' (label) or 'i' (index)")
     args, _unknown = parser.parse_known_args(argv)
 

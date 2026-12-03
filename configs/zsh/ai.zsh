@@ -12,12 +12,12 @@ _rig_last_history_command() {
     fc -ln -1 -1 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true
 }
 
-# @cmd: out — Extract output from recent completed command block(s) via pty-ring (e.g. out, out @2, out 3..2)
-out() {
+# @cmd: last — Extract output from recent completed command block(s) via pty-ring (e.g. last, last @2, last 3..2)
+last() {
     case "${1:-}" in
         -h|--help|-Help)
             cat <<'EOF'
-Usage: out [<selector>] [-o|--output-only]
+Usage: last [<selector>] [-o|--output-only]
 
 Print command and output of recent completed command(s) recorded by pty-ring.
 Selectors:
@@ -34,7 +34,7 @@ EOF
             ;;
     esac
 
-    "${RIG_PYTHON:-python3}" "$RIG_ROOT/configs/bin/ask-helper" out "$@"
+    "${RIG_PYTHON:-python3}" "$RIG_ROOT/configs/bin/ask-helper" last "$@"
 }
 
 # @cmd: ask — Ask AI CLI (agy or copilot via RIG_ASK_ENGINE) in isolated ask-home (--ctx, --high, --local, --vault-cleanup, -r, -c)
@@ -45,7 +45,7 @@ ask() {
 Usage: ask [--ctx [<sel>]] [--high] [--local] [--vault-cleanup] [-r|--reply] [-c|--continue] [--keep-history] <question>
 
 Query the active AI CLI (${RIG_ASK_ENGINE:-agy}) in an isolated ask-home with streamed response.
-Accepts piped input (e.g. 'out | ask "why did this fail?"').
+Accepts piped input (e.g. 'last | ask "why did this fail?"').
 Options:
   --ctx              Include terminal command/output slice (default @1; pass 2, @2, or 3..2 before question)
   --high             Use high-reasoning model (agy only)

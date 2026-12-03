@@ -1,0 +1,44 @@
+# Aurora Slate theme & defaults for Zathura
+
+set font "JetBrainsMono Nerd Font 11"
+set selection-clipboard "clipboard"
+set window-title-basename true
+set statusbar-home-tilde true
+set adjust-open "best-fit"
+set scroll-step 60
+
+set default-bg              "#0e141b"
+set default-fg              "#d8e2ec"
+
+set statusbar-bg            "#182230"
+set statusbar-fg            "#d8e2ec"
+
+set inputbar-bg             "#182230"
+set inputbar-fg             "#33ccff"
+
+set notification-bg         "#182230"
+set notification-fg         "#d8e2ec"
+set notification-error-bg   "#182230"
+set notification-error-fg   "#f7768e"
+set notification-warning-bg "#182230"
+set notification-warning-fg "#e5c07b"
+
+set completion-bg           "#182230"
+set completion-fg           "#d8e2ec"
+set completion-group-bg     "#0e141b"
+set completion-group-fg     "#6c7d91"
+set completion-highlight-bg "#33ccff"
+set completion-highlight-fg "#0e141b"
+
+set index-bg                "#0e141b"
+set index-fg                "#d8e2ec"
+set index-active-bg         "#33ccff"
+set index-active-fg         "#0e141b"
+
+set highlight-color         "rgba(51, 204, 255, 0.35)"
+set highlight-active-color  "rgba(0, 255, 153, 0.45)"
+
+set recolor                 false
+set recolor-keephue         true
+set recolor-darkcolor       "#d8e2ec"
+set recolor-lightcolor      "#0e141b"

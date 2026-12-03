@@ -153,23 +153,23 @@ behavior:
   small_terminal_width: 150
   small_terminal_height: 45
 theme:
-  preset: Solarized Dark
-  active: 0, 180, 180
-  banner: 0, 200, 200
-  error_border: 200, 0, 0
-  error_text: 255, 100, 100
-  hint: 200, 200, 0
-  hovered: 180, 0, 180
-  inactive: 128, 128, 128
-  playbar_background: Reset
-  playbar_progress: 0, 200, 200
-  playbar_progress_text: 255, 255, 255
-  playbar_text: Reset
-  selected: 0, 200, 200
-  text: Reset
-  background: Reset
-  header: Reset
-  highlighted_lyrics: 0, 200, 200
+  preset: "Custom"
+  active: "0, 255, 153"
+  banner: "51, 204, 255"
+  error_border: "247, 118, 142"
+  error_text: "247, 118, 142"
+  hint: "229, 192, 123"
+  hovered: "187, 154, 247"
+  inactive: "108, 125, 145"
+  playbar_background: "24, 34, 48"
+  playbar_progress: "0, 255, 153"
+  playbar_progress_text: "0, 255, 153"
+  playbar_text: "216, 226, 236"
+  selected: "51, 204, 255"
+  text: "216, 226, 236"
+  background: "14, 20, 27"
+  header: "51, 204, 255"
+  highlighted_lyrics: "51, 204, 255"
 plugin_commands: null
 format: null
 tables: null

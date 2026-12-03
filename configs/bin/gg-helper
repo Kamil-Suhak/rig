@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Google Workspace (Gmail + Drive) helper for Quickshell /gg dock."""
+
+from __future__ import annotations
+
+import concurrent.futures
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+GWSCLI = str(pathlib.Path.home() / ".local" / "bin" / "gwscli")
+DRIVE_DIR = pathlib.Path.home() / "Documents" / "google-drive"
+
+EXPORT_MAP = {
+    "application/vnd.google-apps.document": ("application/pdf", ".pdf"),
+    "application/vnd.google-apps.spreadsheet": ("text/csv", ".csv"),
+    "application/vnd.google-apps.presentation": ("application/pdf", ".pdf"),
+    "application/vnd.google-apps.drawing": ("image/png", ".png"),
+}
+
+
+def parse_gws_json(text: str) -> dict | list:
+    s = text.strip()
+    idx_obj = s.find("{")
+    idx_arr = s.find("[")
+    starts = [i for i in (idx_obj, idx_arr) if i != -1]
+    if not starts:
+        raise ValueError("No JSON object found")
+    return json.loads(s[min(starts):])
+
+
+def run_gws(args: list[str], timeout: int = 20, stdin_text: str | None = None) -> tuple[int, str, str]:
+    proc = subprocess.run(
+        [GWSCLI, *args],
+        input=stdin_text,
+        stdin=subprocess.DEVNULL if stdin_text is None else None,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def short_mime(mime: str) -> str:
+    if not mime:
+        return "file"
+    if mime == "application/vnd.google-apps.folder":
+        return "folder"
+    if mime == "application/vnd.google-apps.document":
+        return "gdoc"
+    if mime == "application/vnd.google-apps.spreadsheet":
+        return "gsheet"
+    if mime == "application/vnd.google-apps.presentation":
+        return "gslides"
+    return mime.split("/")[-1][:14]
+
+
+def fetch_gmail(limit: int = 25) -> tuple[list[dict], str]:
+    rc, out, err = run_gws(
+        ["gmail", "search_threads", "--pageSize", str(limit), "--view", "THREAD_VIEW_SUMMARY", "--query", "in:inbox"],
+        stdin_text="ALLOW_ONCE\n",
+    )
+    if rc != 0:
+        return [], (err.strip() or out.strip() or "Gmail fetch failed")
+    try:
+        data = parse_gws_json(out)
+    except ValueError:
+        return [], "Invalid Gmail JSON"
+    raw_threads = data if isinstance(data, list) else (data.get("threads") or data.get("items") or [])
+    items = []
+    for t in raw_threads:
+        if not isinstance(t, dict):
+            continue
+        msgs = t.get("messages") or []
+        last_msg = msgs[-1] if msgs and isinstance(msgs[-1], dict) else {}
+        disp_list = last_msg.get("addressDisplayNames") or []
+        sender = ""
+        if disp_list and isinstance(disp_list[0], dict):
+            sender = str(disp_list[0].get("displayName") or disp_list[0].get("emailAddress") or "")
+        if not sender:
+            sender = str(last_msg.get("sender") or t.get("sender") or "")
+            sender = re.sub(r"\s*<[^>]+>", "", sender).strip()
+        items.append(
+            {
+                "id": str(t.get("id") or ""),
+                "subject": str(last_msg.get("subject") or t.get("subject") or "(No subject)"),
+                "sender": sender or "Unknown",
+                "date": str(last_msg.get("date") or t.get("date") or "")[:16].replace("T", " "),
+                "snippet": str(last_msg.get("snippet") or t.get("snippet") or ""),
+                "viewUrl": str(t.get("viewUrl") or last_msg.get("viewUrl") or ""),
+            }
+        )
+    return items, ""
+
+
+def fetch_drive(limit: int = 25) -> tuple[list[dict], str]:
+    rc, out, err = run_gws(
+        ["drive", "list_recent_files", "--pageSize", str(limit), "--excludeContentSnippets"]
+    )
+    if rc != 0:
+        return [], (err.strip() or out.strip() or "Drive fetch failed")
+    try:
+        data = parse_gws_json(out)
+    except ValueError:
+        return [], "Invalid Drive JSON"
+    raw_files = data if isinstance(data, list) else (data.get("files") or data.get("items") or [])
+    items = []
+    for f in raw_files:
+        if not isinstance(f, dict):
+            continue
+        mime = str(f.get("mimeType") or "")
+        if mime == "application/vnd.google-apps.folder":
+            continue
+        items.append(
+            {
+                "id": str(f.get("id") or ""),
+                "name": str(f.get("name") or f.get("title") or "untitled"),
+                "mimeType": mime,
+                "kind": short_mime(mime),
+                "modifiedTime": str(f.get("modifiedTime") or "")[:10],
+                "webViewLink": str(f.get("webViewLink") or ""),
+            }
+        )
+    return items, ""
+
+
+def cmd_fetch() -> int:
+    if not pathlib.Path(GWSCLI).is_file():
+        print(json.dumps({"ok": False, "error": f"gwscli not found at {GWSCLI}", "gmail": [], "drive": []}))
+        return 0
+    rc, auth_out, auth_err = run_gws(["auth", "status"], timeout=8)
+    if rc != 0 or "No logged in user" in (auth_out + auth_err):
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": "Not logged in. Run: ~/.local/bin/gwscli auth login drive gmail",
+                    "gmail": [],
+                    "drive": [],
+                }
+            )
+        )
+        return 0
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        fut_g = ex.submit(fetch_gmail, 25)
+        fut_d = ex.submit(fetch_drive, 25)
+        gmail_items, g_err = fut_g.result()
+        drive_items, d_err = fut_d.result()
+
+    errs = [e for e in (g_err, d_err) if e]
+    print(
+        json.dumps(
+            {
+                "ok": len(errs) < 2,
+                "error": " · ".join(errs),
+                "gmail": gmail_items,
+                "drive": drive_items,
+            }
+        )
+    )
+    return 0
+
+
+def cmd_email(thread_id: str) -> int:
+    rc, out, err = run_gws(
+        ["gmail", "get_thread", "--threadId", thread_id, "--messageFormat", "PLAIN_TEXT"],
+        stdin_text="ALLOW_ONCE\n",
+    )
+    if rc != 0:
+        print(json.dumps({"ok": False, "error": err.strip() or out.strip() or "Failed to load thread"}))
+        return 0
+    try:
+        data = parse_gws_json(out)
+    except ValueError:
+        print(json.dumps({"ok": False, "error": "Invalid thread JSON"}))
+        return 0
+    msgs = data.get("messages") or []
+    parts = []
+    subject = str(data.get("subject") or "")
+    sender = str(data.get("sender") or "")
+    date = str(data.get("date") or "")
+    view_url = str(data.get("viewUrl") or "")
+    for m in msgs:
+        if not isinstance(m, dict):
+            continue
+        if not subject:
+            subject = str(m.get("subject") or "")
+        m_from = str(m.get("sender") or "")
+        m_date = str(m.get("date") or "")[:19]
+        body = str(m.get("plaintextBody") or m.get("snippet") or "").strip()
+        parts.append(f"From: {m_from} ({m_date})\n\n{body}")
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "subject": subject or "(No subject)",
+                "sender": sender,
+                "date": date,
+                "viewUrl": view_url,
+                "body": "\n\n---\n\n".join(parts) or "(Empty message)",
+            }
+        )
+    )
+    return 0
+
+
+def cmd_download(file_id: str, name: str, mime_type: str = "") -> int:
+    DRIVE_DIR.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[/\\:\0]+", "_", name.strip() or file_id)
+    cmd = ["drive", "download_file_content", "--fileId", file_id]
+    if mime_type in EXPORT_MAP:
+        export_mime, ext = EXPORT_MAP[mime_type]
+        if not safe.lower().endswith(ext):
+            safe += ext
+        cmd.extend(["--exportMimeType", export_mime])
+    dest = DRIVE_DIR / safe
+    cmd.extend(["-o", str(dest)])
+
+    rc, out, err = run_gws(cmd, timeout=45)
+    if rc != 0 or not dest.is_file():
+        print(json.dumps({"ok": False, "error": err.strip() or out.strip() or "Download failed"}))
+        return 0
+
+    subprocess.run(["wl-copy", str(dest)], stdin=subprocess.DEVNULL, check=False)
+    print(json.dumps({"ok": True, "path": str(dest)}))
+    return 0
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Usage: gg-helper <fetch|email|download> ...", file=sys.stderr)
+        return 2
+    sub = sys.argv[1]
+    if sub == "fetch":
+        return cmd_fetch()
+    if sub == "email" and len(sys.argv) >= 3:
+        return cmd_email(sys.argv[2])
+    if sub == "download" and len(sys.argv) >= 4:
+        mime = sys.argv[4] if len(sys.argv) >= 5 else ""
+        return cmd_download(sys.argv[2], sys.argv[3], mime)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Hot-swap Antigravity CLI (agy) between Google subscription OAuth and Gemini API key."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rig_common import ctext  # noqa: E402
+
+SETTINGS_PATH = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+RIG_ENV_CONF = Path.home() / ".config" / "environment.d" / "rig.conf"
+
+
+def load_settings(path: Path = SETTINGS_PATH) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"Failed to parse {path}: {exc}") from exc
+
+
+def save_settings(data: dict, path: Path = SETTINGS_PATH) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.chmod(path, 0o600)
+
+
+def read_rig_env_key() -> str:
+    if not RIG_ENV_CONF.is_file():
+        return ""
+    for line in RIG_ENV_CONF.read_text(encoding="utf-8", errors="ignore").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith("export "):
+            s = s[7:].strip()
+        if s.startswith("GEMINI_API_KEY="):
+            return s.split("=", 1)[1].strip().strip('"').strip("'")
+    return ""
+
+
+def current_mode(data: dict) -> str:
+    return "api" if data.get("modelProvider") == "gemini" else "sub"
+
+
+def cmd_status() -> int:
+    data = load_settings()
+    mode = current_mode(data)
+    env_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    conf_key = read_rig_env_key()
+
+    if mode == "api":
+        print(f"agy auth: {ctext('API key (modelProvider=gemini)', 'cyan')}")
+        if not env_key:
+            hint = "present in ~/.config/environment.d/rig.conf" if conf_key else "not found"
+            print(
+                ctext(
+                    f"warning: GEMINI_API_KEY is not exported in current shell ({hint}); agy will fail to start unless exported.",
+                    "yellow",
+                ),
+                file=sys.stderr,
+            )
+    else:
+        print(f"agy auth: {ctext('Subscription (Google OAuth)', 'green')}")
+    return 0
+
+
+def cmd_set(target: str) -> int:
+    data = load_settings()
+    if target == "api":
+        env_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        conf_key = read_rig_env_key()
+        if not env_key and not conf_key:
+            print(
+                ctext("error: GEMINI_API_KEY is not set in environment or ~/.config/environment.d/rig.conf", "red"),
+                file=sys.stderr,
+            )
+            return 1
+        data["modelProvider"] = "gemini"
+        save_settings(data)
+        print(f"Switched agy -> {ctext('API key (modelProvider=gemini)', 'cyan')}")
+        if not env_key:
+            print(
+                ctext("note: GEMINI_API_KEY is in rig.conf but not exported in this shell; export it before running agy.", "yellow"),
+                file=sys.stderr,
+            )
+        return 0
+
+    data.pop("modelProvider", None)
+    save_settings(data)
+    print(f"Switched agy -> {ctext('Subscription (Google OAuth)', 'green')}")
+    return 0
+
+
+def cmd_run(mode: str, agy_args: list[str]) -> int:
+    env = os.environ.copy()
+    if mode == "api":
+        if not env.get("GEMINI_API_KEY", "").strip():
+            key = read_rig_env_key()
+            if not key:
+                print(ctext("error: GEMINI_API_KEY not found in env or rig.conf", "red"), file=sys.stderr)
+                return 1
+            env["GEMINI_API_KEY"] = key
+        override = json.dumps({"modelProvider": "gemini"})
+    else:
+        override = json.dumps({"modelProvider": ""})
+
+    cmd = ["agy", "--settings", override, *agy_args]
+    os.execvpe("agy", cmd, env)
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="agy-auth",
+        description="Hot-swap Antigravity CLI (agy) between Google subscription OAuth and Gemini API key.",
+    )
+    parser.add_argument(
+        "action",
+        nargs="?",
+        default="status",
+        choices=["status", "api", "sub", "toggle", "swap", "run"],
+        help="Action: status | api | sub | toggle | run",
+    )
+    parser.add_argument("--api", action="store_true", help="With 'run': force API key for this session only")
+    parser.add_argument("--sub", action="store_true", help="With 'run': force subscription OAuth for this session only")
+    parser.add_argument("rest", nargs=argparse.REMAINDER, help="Extra arguments passed to agy when using 'run'")
+    args = parser.parse_args(argv)
+
+    if args.action == "status":
+        return cmd_status()
+    if args.action == "api":
+        return cmd_set("api")
+    if args.action == "sub":
+        return cmd_set("sub")
+    if args.action in ("toggle", "swap"):
+        mode = current_mode(load_settings())
+        return cmd_set("sub" if mode == "api" else "api")
+    if args.action == "run":
+        if args.api and args.sub:
+            print("Cannot combine --api and --sub", file=sys.stderr)
+            return 2
+        mode = "api" if args.api else ("sub" if args.sub else current_mode(load_settings()))
+        rest = args.rest[1:] if args.rest and args.rest[0] == "--" else args.rest
+        return cmd_run(mode, rest)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

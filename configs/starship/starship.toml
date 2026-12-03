@@ -1,6 +1,7 @@
 "$schema" = "https://starship.rs/config-schema.json"
 
 add_newline = true
+palette = "aurora_slate"
 
 format = """
 $username\
@@ -12,44 +13,56 @@ ${env_var.cw}\
 $cmd_duration\
 [](fg:prev_bg) $character"""
 
+[palettes.aurora_slate]
+bg_deep = "#0e141b"
+bg_slate = "#182230"
+bg_elevated = "#223042"
+fg_primary = "#d8e2ec"
+fg_muted = "#6c7d91"
+cyan = "#33ccff"
+mint = "#00ff99"
+violet = "#bb9af7"
+amber = "#e5c07b"
+coral = "#f7768e"
+
 [username]
 show_always = false
-style_root = "bg:red fg:white bold"
-style_user = "bg:yellow fg:black bold"
-format = "[ ⚡ $user ]($style)[](fg:prev_bg bg:blue)"
+style_root = "bg:coral fg:bg_deep bold"
+style_user = "bg:cyan fg:bg_deep bold"
+format = "[ ⚡ $user ]($style)[](fg:prev_bg bg:bg_elevated)"
 
 [directory]
 truncation_length = 2
 truncation_symbol = ""
-style = "bg:blue fg:black bold"
+style = "bg:bg_elevated fg:cyan bold"
 format = "[ $path ]($style)"
 
 [python]
-style = "bg:green fg:black bold"
-format = "[](fg:prev_bg bg:green)[ ($virtualenv) ]($style)"
+style = "bg:bg_slate fg:mint bold"
+format = "[](fg:prev_bg bg:bg_slate)[ ($virtualenv) ]($style)"
 detect_extensions = []
 detect_files = []
 detect_folders = [".venv", "venv"]
 
 [git_branch]
-style = "bg:purple fg:black bold"
-format = "[](fg:prev_bg bg:purple)[ $symbol$branch ]($style)"
-symbol = ""
+style = "bg:bg_slate fg:violet bold"
+format = "[](fg:prev_bg bg:bg_slate)[ $symbol$branch ]($style)"
+symbol = "󰘬 "
 
 [git_status]
-style = "bg:purple fg:black bold"
+style = "bg:bg_slate fg:mint bold"
 format = "([$all_status$ahead_behind ]($style))"
 
 [env_var.cw]
 variable = "cw"
-style = "bg:cyan fg:black bold"
-format = "[](fg:prev_bg bg:cyan)[ $env_value ]($style)"
+style = "bg:bg_elevated fg:cyan bold"
+format = "[](fg:prev_bg bg:bg_elevated)[ $env_value ]($style)"
 
 [cmd_duration]
 min_time = 500
-style = "bg:yellow fg:black bold"
-format = "[](fg:prev_bg bg:yellow)[ ⏱ $duration ]($style)"
+style = "bg:bg_slate fg:amber bold"
+format = "[](fg:prev_bg bg:bg_slate)[ ⏱ $duration ]($style)"
 
 [character]
-success_symbol = "[❯](bold green)"
-error_symbol = "[❯](bold red)"
+success_symbol = "[❯](bold mint)"
+error_symbol = "[❯](bold coral)"

@@ -21,11 +21,12 @@ Scope {
     property int wifiRightMargin: 10
     property int btRightMargin: 10
     property int powerRightMargin: 10
+    property int batRightMargin: 10
     property bool notifDnd: false
     property int notifCount: 0
     signal toggleNotifDrawer()
 
-    readonly property bool anyCardHovered: audioPop.cardHovered || wifiPop.cardHovered || btPop.cardHovered || powerPop.cardHovered || calPop.cardHovered
+    readonly property bool anyCardHovered: audioPop.cardHovered || wifiPop.cardHovered || btPop.cardHovered || powerPop.cardHovered || batPop.cardHovered || calPop.cardHovered
 
     onAnyCardHoveredChanged: {
         if (anyCardHovered) hoverCloseTimer.stop()
@@ -44,7 +45,7 @@ Scope {
 
     function positionPopover(name, item, win) {
         if (!item || !win) return
-        var pop = name === "audio" ? audioPop : (name === "wifi" ? wifiPop : (name === "bluetooth" ? btPop : (name === "power" ? powerPop : null)))
+        var pop = name === "audio" ? audioPop : (name === "wifi" ? wifiPop : (name === "bluetooth" ? btPop : (name === "power" ? powerPop : (name === "battery" ? batPop : null))))
         if (!pop) return
         var iconCenter = item.mapToItem(null, item.width / 2, 0).x
         var distFromRight = (win.width - iconCenter) + 10
@@ -53,6 +54,7 @@ Scope {
         else if (name === "wifi") wifiRightMargin = margin
         else if (name === "bluetooth") btRightMargin = margin
         else if (name === "power") powerRightMargin = margin
+        else if (name === "battery") batRightMargin = margin
     }
 
     function togglePopover(name) {
@@ -104,6 +106,12 @@ Scope {
         }
         onModeChanged: powerProc.running = true
         onDismissed: if (barScope.activePopover === "power") barScope.activePopover = ""
+    }
+    BatteryPopover {
+        id: batPop
+        open: barScope.activePopover === "battery"
+        rightMargin: barScope.batRightMargin
+        onDismissed: if (barScope.activePopover === "battery") barScope.activePopover = ""
     }
     CalendarPopover {
         id: calPop
@@ -201,7 +209,13 @@ Scope {
             screen: modelData
 
             readonly property bool compact: modelData.name === "eDP-1"
-            readonly property var hyprMon: Hyprland.monitorFor(modelData)
+            readonly property var hyprMon: {
+                var mons = Hyprland.monitors ? Hyprland.monitors.values : []
+                for (var i = 0; i < mons.length; i++) {
+                    if (mons[i] && mons[i].name === modelData.name) return mons[i]
+                }
+                return null
+            }
 
             visible: !(hyprMon && hyprMon.activeWorkspace && hyprMon.activeWorkspace.hasFullscreen)
             aboveWindows: false
@@ -232,12 +246,89 @@ Scope {
                     anchors.centerIn: parent
                     spacing: 6
 
+                    Rectangle {
+                        id: spotatuiPill
+                        readonly property var specialWs: {
+                            var wsList = Hyprland.workspaces ? Hyprland.workspaces.values : []
+                            for (var i = 0; i < wsList.length; i++) {
+                                var ws = wsList[i]
+                                if (ws && (ws.id < 0 || (ws.name && ws.name.indexOf("special:") === 0)))
+                                    return ws
+                            }
+                            return null
+                        }
+                        readonly property string specialArg: {
+                            if (specialWs && specialWs.name)
+                                return specialWs.name.replace(/^special:/, "")
+                            return "magic"
+                        }
+                        readonly property bool isOpen: {
+                            if (specialWs) return true
+                            var winList = Hyprland.toplevels ? Hyprland.toplevels.values : []
+                            for (var j = 0; j < winList.length; j++) {
+                                var t = winList[j]
+                                if (t && ((t.lastIpcObject && t.lastIpcObject.class === "com.spotatui.scratch")
+                                    || (t.title && t.title.toLowerCase().indexOf("spotatui") !== -1)))
+                                    return true
+                            }
+                            return false
+                        }
+                        readonly property bool isVisible: Boolean(
+                            (specialWs && specialWs.active)
+                            || (barWin.hyprMon
+                                && barWin.hyprMon.lastIpcObject
+                                && barWin.hyprMon.lastIpcObject.specialWorkspace
+                                && barWin.hyprMon.lastIpcObject.specialWorkspace.name === "special:" + specialArg)
+                        )
+
+                        implicitWidth: 26
+                        implicitHeight: 24
+                        radius: Theme.radiusPill
+                        color: isVisible ? "transparent" : (spotMouse.containsMouse ? Theme.bgHover : "transparent")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: parent.radius
+                            visible: spotatuiPill.isVisible
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: Theme.auroraStart }
+                                GradientStop { position: 1.0; color: Theme.auroraEnd }
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uf1bc"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeIcon
+                            color: spotatuiPill.isVisible ? "#0e141b" : (spotatuiPill.isOpen ? Theme.mint : Theme.textMuted)
+                            opacity: spotatuiPill.isOpen ? 1.0 : 0.45
+                        }
+
+                        MouseArea {
+                            id: spotMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (spotatuiPill.isOpen) {
+                                    Hyprland.usingLua
+                                        ? Hyprland.dispatch("hl.dsp.workspace.toggle_special('magic')")
+                                        : Hyprland.dispatch("togglespecialworkspace magic")
+                                } else {
+                                    Quickshell.execDetached(["ghostty", "--class=com.spotatui.scratch", "-e", "spotatui"])
+                                }
+                            }
+                        }
+                    }
+
                     Repeater {
                         model: Hyprland.workspaces
                         delegate: Rectangle {
                             required property var modelData
-                            readonly property bool onThisMonitor: !modelData.monitor || !barWin.hyprMon || modelData.monitor.name === barWin.hyprMon.name
-                            visible: onThisMonitor
+                            readonly property bool onThisMonitor: !modelData.monitor || modelData.monitor.name === barWin.modelData.name
+                            visible: onThisMonitor && modelData.id > 0
                             implicitWidth: visible ? 26 : 0
                             implicitHeight: 24
                             radius: Theme.radiusPill
@@ -284,8 +375,15 @@ Scope {
 
                     Text {
                         id: windowTitleText
-                        readonly property var activeWin: Hyprland.activeToplevel
-                        text: activeWin && (!barWin.hyprMon || !activeWin.monitor || activeWin.monitor.name === barWin.hyprMon.name) ? activeWin.title : ""
+                        readonly property var activeWin: {
+                            if (Hyprland.activeToplevel) return Hyprland.activeToplevel
+                            var list = Hyprland.toplevels ? Hyprland.toplevels.values : []
+                            for (var i = 0; i < list.length; i++) {
+                                if (list[i] && list[i].activated) return list[i]
+                            }
+                            return null
+                        }
+                        text: activeWin && (!activeWin.monitor || activeWin.monitor.name === barWin.modelData.name) ? activeWin.title : ""
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeBar
                         color: Theme.textPrimary
@@ -696,13 +794,16 @@ Scope {
                         color: Theme.borderSubtle
                     }
 
-                    // Battery (no blue hover)
-                    Item {
+                    // Battery
+                    Rectangle {
+                        id: batBtn
                         readonly property var bat: UPower.displayDevice
                         readonly property int pct: bat ? Math.round(bat.percentage <= 1.0 ? bat.percentage * 100 : bat.percentage) : 100
                         readonly property bool charging: bat ? (bat.state === UPowerDeviceState.Charging || bat.state === UPowerDeviceState.FullyCharged) : false
                         implicitHeight: 26
-                        implicitWidth: batRow.implicitWidth + 10
+                        implicitWidth: batRow.implicitWidth + 12
+                        radius: Theme.radiusPill
+                        color: batMouse.containsMouse ? Theme.bgHover : "transparent"
 
                         RowLayout {
                             id: batRow
@@ -732,6 +833,18 @@ Scope {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeBar
                                 color: Theme.textPrimary
+                            }
+                        }
+                        MouseArea {
+                            id: batMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: barScope.hoverEnter("battery", batBtn, barWin)
+                            onExited: barScope.hoverExit("battery")
+                            onClicked: {
+                                barScope.positionPopover("battery", batBtn, barWin)
+                                barScope.togglePopover("battery")
                             }
                         }
                     }

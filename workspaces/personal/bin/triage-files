@@ -13,13 +13,12 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "configs" / "bin"))
 from _rig_common import call_gemini_decisions, ctext  # noqa: E402
 
-DEFAULT_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/decisions"
+CACHE_PATH = Path.home() / ".local" / "state" / "rig" / "triage-cache.json"
 MAX_MULTIMODAL_BYTES = 50 * 1024 * 1024
 PARTIAL_SUFFIXES = {".part", ".crdownload", ".tmp", ".download"}
 
@@ -42,6 +41,16 @@ EXTENSION_BUCKETS = {
 }
 
 DECIDE_BUCKETS = ["code", "ui", "memes", "docs", "trash", "unsorted"]
+BUCKET_COLORS = {
+    "code": "cyan",
+    "ui": "cyan",
+    "docs": "green",
+    "memes": "yellow",
+    "trash": "red",
+    "ambiguous": "yellow",
+    "archives": "green",
+    "installers": "green",
+}
 MULTIMODAL_MIMES = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -50,6 +59,29 @@ MULTIMODAL_MIMES = {
     ".pdf": "application/pdf",
 }
 TEXT_EXTS = {".txt", ".md", ".csv", ".json", ".log"}
+
+
+def _load_cache(path: Path = CACHE_PATH) -> dict[str, dict[str, object]]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_cache(cache: dict[str, dict[str, object]], path: Path = CACHE_PATH) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(cache, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _file_sig(entry: Path) -> tuple[int, int]:
+    st = entry.stat()
+    return st.st_size, st.st_mtime_ns
 
 
 def _unique_dest(dest_dir: Path, filename: str) -> Path:
@@ -85,7 +117,7 @@ def _build_item_parts(path: Path) -> list[dict[str, object]] | None:
     return None
 
 
-def _call_decide_batch(paths: list[Path], api_key: str, *, dry_run: bool = False) -> dict[Path, tuple[str, float]]:
+def _call_decide_batch(paths: list[Path], api_key: str) -> dict[Path, tuple[str, float]]:
     input_parts: list[dict[str, object]] = []
     questions: dict[str, dict[str, object]] = {}
     key_map: dict[str, Path] = {}
@@ -117,7 +149,7 @@ def _call_decide_batch(paths: list[Path], api_key: str, *, dry_run: bool = False
     if not questions:
         return results
 
-    body = call_gemini_decisions(input_parts, questions, api_key=api_key, dry_run=dry_run, timeout=30.0)
+    body = call_gemini_decisions(input_parts, questions, api_key=api_key, dry_run=False, timeout=30.0)
 
     answers = body.get("answers") or {}
     for qkey, p in key_map.items():
@@ -131,6 +163,16 @@ def _call_decide_batch(paths: list[Path], api_key: str, *, dry_run: bool = False
     return results
 
 
+def _format_row(tag: str, tag_color: str, src_name: str, bucket: str, dest_name: str, reason: str, cached: bool = False) -> str:
+    badge = ctext(f"[{tag}]", tag_color)
+    bcolor = BUCKET_COLORS.get(bucket, "cyan")
+    arrow = ctext("->", "darkgray")
+    dest_str = ctext(f"{bucket}/{dest_name}", bcolor)
+    tag_extra = ctext(" (cached)", "darkgray") if cached else ""
+    reason_str = ctext(f"({reason})", "darkgray")
+    return f"  {badge} {src_name} {arrow} {dest_str}  {reason_str}{tag_extra}"
+
+
 def triage_directory(
     directory: Path,
     *,
@@ -138,24 +180,31 @@ def triage_directory(
     min_confidence: float,
     batch_size: int,
     dry_run: bool,
+    cached_only: bool,
     api_key: str,
-) -> list[str]:
+    cache: dict[str, dict[str, object]],
+) -> tuple[list[str], dict[str, int]]:
+    stats = {"moved": 0, "dry_run": 0, "cached": 0, "api": 0, "skipped": 0}
     if not directory.is_dir():
-        return []
+        return [], stats
 
     now = time.time()
     actions: list[str] = []
     decide_queue: list[Path] = []
+    cached_verdicts: dict[Path, tuple[str, float]] = {}
 
-    def _move_file(entry: Path, bucket: str, reason: str) -> None:
+    def _move_file(entry: Path, bucket: str, reason: str, *, from_cache: bool = False) -> None:
         dest_dir = directory / bucket
         dest = _unique_dest(dest_dir, entry.name)
         if dry_run:
-            actions.append(f"[DRY-RUN] {entry.name} -> {bucket}/{dest.name} ({reason})")
+            stats["dry_run"] += 1
+            actions.append(_format_row("DRY-RUN", "yellow", entry.name, bucket, dest.name, reason, cached=from_cache))
         else:
             dest_dir.mkdir(parents=True, exist_ok=True)
             shutil.move(str(entry), str(dest))
-            actions.append(f"[MOVED] {entry.name} -> {bucket}/{dest.name} ({reason})")
+            cache.pop(str(entry.resolve()), None)
+            stats["moved"] += 1
+            actions.append(_format_row("MOVED", "green", entry.name, bucket, dest.name, reason, cached=from_cache))
 
     for entry in sorted(directory.iterdir(), key=lambda p: p.name.lower()):
         if not entry.is_file() or entry.name.startswith("."):
@@ -164,6 +213,7 @@ def triage_directory(
             continue
         try:
             age = now - entry.stat().st_mtime
+            size, mtime_ns = _file_sig(entry)
         except OSError:
             continue
         if age < min_age:
@@ -173,25 +223,56 @@ def triage_directory(
         ext_bucket = EXTENSION_BUCKETS.get(ext)
         if ext_bucket:
             _move_file(entry, ext_bucket, "extension")
-        elif api_key and (ext in MULTIMODAL_MIMES or ext in TEXT_EXTS):
-            decide_queue.append(entry)
+            continue
+
+        if ext in MULTIMODAL_MIMES or ext in TEXT_EXTS:
+            ckey = str(entry.resolve())
+            cent = cache.get(ckey)
+            if (
+                isinstance(cent, dict)
+                and cent.get("size") == size
+                and cent.get("mtime_ns") == mtime_ns
+                and str(cent.get("decision") or "") in DECIDE_BUCKETS
+            ):
+                cached_verdicts[entry] = (str(cent["decision"]), float(cent.get("conf", 0.0)))
+                stats["cached"] += 1
+            elif cached_only:
+                stats["skipped"] += 1
+                actions.append(f"  {ctext('[SKIP]', 'darkgray')} {entry.name}  {ctext('(no cached verdict)', 'darkgray')}")
+            elif api_key:
+                decide_queue.append(entry)
+
+    for entry, (decision, conf) in cached_verdicts.items():
+        if decision == "unsorted" or decision not in DECIDE_BUCKETS or conf < min_confidence:
+            _move_file(entry, "ambiguous", f"low-conf {decision} {conf:.2f} < {min_confidence:.2f}", from_cache=True)
+        else:
+            _move_file(entry, decision, f"conf {conf:.2f}", from_cache=True)
 
     for i in range(0, len(decide_queue), max(1, batch_size)):
         batch = decide_queue[i : i + max(1, batch_size)]
         try:
-            verdicts = _call_decide_batch(batch, api_key, dry_run=dry_run)
+            verdicts = _call_decide_batch(batch, api_key)
+            stats["api"] += len(batch)
         except (OSError, RuntimeError, urllib.error.URLError, ValueError) as exc:
-            actions.append(f"[WARN] batch ({len(batch)} file(s)): decide failed ({exc})")
+            actions.append(f"  {ctext('[WARN]', 'red')} batch ({len(batch)} file(s)): decide failed ({exc})")
             continue
         for entry in batch:
             decision, conf = verdicts.get(entry, ("unsorted", 0.0))
-            if dry_run and decision == "dry-run":
-                _move_file(entry, "dry-run", "validated via call_gemini_decisions")
-            elif decision == "unsorted" or decision not in DECIDE_BUCKETS or conf < min_confidence:
-                _move_file(entry, "ambiguous", f"low-conf {decision} ({conf:.2f} < {min_confidence:.2f})")
+            try:
+                size, mtime_ns = _file_sig(entry)
+                cache[str(entry.resolve())] = {
+                    "size": size,
+                    "mtime_ns": mtime_ns,
+                    "decision": decision,
+                    "conf": conf,
+                }
+            except OSError:
+                pass
+            if decision == "unsorted" or decision not in DECIDE_BUCKETS or conf < min_confidence:
+                _move_file(entry, "ambiguous", f"low-conf {decision} {conf:.2f} < {min_confidence:.2f}")
             else:
-                _move_file(entry, decision, f"decide conf={conf:.2f}")
-    return actions
+                _move_file(entry, decision, f"conf {conf:.2f}")
+    return actions, stats
 
 
 def install_systemd_timer() -> int:
@@ -205,7 +286,7 @@ def install_systemd_timer() -> int:
         "Description=Triage Downloads and Screenshots via rig decide\n\n"
         "[Service]\n"
         "Type=oneshot\n"
-        f"EnvironmentFile=-%h/.config/rig/triage.env\n"
+        "EnvironmentFile=-%h/.config/rig/triage.env\n"
         f"ExecStart={py} {script_path}\n"
     )
     timer_text = (
@@ -238,7 +319,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-age", type=int, default=120, help="Skip files modified more recently than N seconds (default: 120)")
     parser.add_argument("--min-confidence", type=float, default=0.70, help="Minimum decide confidence to move a file (default: 0.70)")
     parser.add_argument("--batch-size", type=int, default=5, help="Max files per decide API batch (default: 5)")
-    parser.add_argument("--dry-run", action="store_true", help="Preview moves without modifying files")
+    parser.add_argument("--dry-run", action="store_true", help="Classify via decide and cache verdicts without moving files")
+    parser.add_argument("--cached", action="store_true", help="Execute moves using cached verdicts (+ extension rules) without calling the API")
     parser.add_argument("--install-timer", action="store_true", help="Install and enable systemd --user timer (rig-triage.timer)")
     return parser
 
@@ -253,23 +335,44 @@ def main(argv: list[str] | None = None) -> int:
         Path.home() / "Pictures" / "Screenshots",
     ]
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    if not api_key and not args.cached:
         print(ctext("[INFO] GEMINI_API_KEY not set; running extension-only routing.", "yellow"))
 
-    total = 0
+    cache = _load_cache()
+    totals = {"moved": 0, "dry_run": 0, "cached": 0, "api": 0, "skipped": 0}
+    any_lines = 0
+
     for d in dirs:
-        for line in triage_directory(
+        lines, st = triage_directory(
             d,
             min_age=args.min_age,
             min_confidence=args.min_confidence,
             batch_size=args.batch_size,
             dry_run=args.dry_run,
+            cached_only=args.cached,
             api_key=api_key,
-        ):
-            print(line)
-            total += 1
-    if total == 0:
-        print("No eligible files to triage.")
+            cache=cache,
+        )
+        for k in totals:
+            totals[k] += st[k]
+        if lines:
+            print(ctext(f"==> {d}", "cyan"))
+            for line in lines:
+                print(line)
+                any_lines += 1
+
+    _save_cache(cache)
+
+    if any_lines == 0:
+        print(ctext("No eligible files to triage.", "darkgray"))
+    else:
+        mode_lbl = f"{totals['dry_run']} dry-run" if args.dry_run else f"{totals['moved']} moved"
+        print(
+            ctext(
+                f"Summary: {mode_lbl} · {totals['cached']} cached · {totals['api']} API · {totals['skipped']} skipped",
+                "darkgray",
+            )
+        )
     return 0
 
 

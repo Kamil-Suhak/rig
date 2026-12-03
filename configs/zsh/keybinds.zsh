@@ -18,3 +18,21 @@ bindkey '^[[127;5u' backward-kill-word
 bindkey '^[[3;5~' kill-word
 bindkey '^[[H'    beginning-of-line
 bindkey '^[[F'    end-of-line
+
+# Ctrl+Alt+V: paste clipboard flattened onto a single line (fixes TUI soft-wrap line breaks)
+_rig_paste_flat() {
+    local clip=""
+    if command -v wl-paste >/dev/null 2>&1; then
+        clip="$(wl-paste --no-newline 2>/dev/null)"
+    elif command -v pbpaste >/dev/null 2>&1; then
+        clip="$(pbpaste 2>/dev/null)"
+    elif command -v powershell.exe >/dev/null 2>&1; then
+        clip="$(powershell.exe -NoProfile -Command Get-Clipboard 2>/dev/null)"
+    fi
+    [ -n "$clip" ] || return 0
+    clip="$(printf '%s' "$clip" | tr '\r\n' '  ' | sed -E 's/[[:space:]]*\\[[:space:]]+/ /g; s/[[:space:]]+/ /g; s/^ //; s/ $//')"
+    LBUFFER+="$clip"
+}
+zle -N _rig_paste_flat
+bindkey '^[^V'      _rig_paste_flat
+bindkey '^[[118;7u' _rig_paste_flat

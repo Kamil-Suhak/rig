@@ -304,8 +304,8 @@
     },
     {
       "id": "BraveBrowser",
-      "arch": "brave-bin",
-      "name": "Brave Browser",
+      "arch": "brave-origin-bin",
+      "name": "Brave Origin",
       "category": "Browsers",
       "workspaces": ["personal"],
       "gui": true
@@ -579,6 +579,14 @@
       "gui": true
     },
     {
+      "id": "NwgDisplays",
+      "arch": "nwg-displays",
+      "name": "nwg-displays",
+      "category": "Desktop",
+      "workspaces": ["personal"],
+      "gui": true
+    },
+    {
       "id": "AdwGtkTheme",
       "arch": "adw-gtk-theme",
       "name": "Adwaita GTK3 Theme",
@@ -705,7 +713,8 @@
         "visualize",
         "feedback",
         "vault-cleanup",
-        "bootstrap-docs"
+        "bootstrap-docs",
+        "gwscli"
       ]
     },
     "plugins": {
@@ -720,7 +729,7 @@
       "links": [
         { "name": "hypr", "repoSubpath": "hypr", "localTarget": "~/.config/hypr" },
         { "name": "quickshell", "repoSubpath": "quickshell", "localTarget": "~/.config/quickshell" },
-        { "name": "brave-flags", "repoSubpath": "brave-flags.conf", "localTarget": "~/.config/brave-flags.conf" },
+        { "name": "brave-origin-flags", "repoSubpath": "brave-flags.conf", "localTarget": "~/.config/brave-origin-flags.conf" },
         { "name": "mdcat", "repoSubpath": "mdcat", "localTarget": "~/.config/mdcat" },
         { "name": "micro", "repoSubpath": "micro", "localTarget": "~/.config/micro" },
         { "name": "ghostty", "repoSubpath": "ghostty", "localTarget": "~/.config/ghostty" },
@@ -738,7 +747,9 @@
         { "name": "xdg-terminals.list", "repoSubpath": "xdg-terminals.list", "localTarget": "~/.config/xdg-terminals.list" },
         { "name": "clipse-config", "repoSubpath": "clipse/config.json", "localTarget": "~/.config/clipse/config.json" },
         { "name": "clipse-theme", "repoSubpath": "clipse/custom_theme.json", "localTarget": "~/.config/clipse/custom_theme.json" },
-        { "name": "spotatui", "repoSubpath": "spotatui/config.yml", "localTarget": "~/.config/spotatui/config.yml" }
+        { "name": "spotatui", "repoSubpath": "spotatui/config.yml", "localTarget": "~/.config/spotatui/config.yml" },
+        { "name": "yazi", "repoSubpath": "yazi", "localTarget": "~/.config/yazi" },
+        { "name": "zathura", "repoSubpath": "zathura", "localTarget": "~/.config/zathura" }
       ]
     }
   }

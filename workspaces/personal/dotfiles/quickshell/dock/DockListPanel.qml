@@ -127,6 +127,157 @@ ColumnLayout {
         }
     }
 
+    // /agy quota usage strip (async, non-blocking)
+    Rectangle {
+        id: agyQuotaStrip
+        visible: dock.activeMode === "agy"
+        Layout.fillWidth: true
+        implicitHeight: 28
+        radius: 6
+        color: Theme.bgElevated
+
+        readonly property var u: dock.agyUsage
+        readonly property int weeklyPct: u && u.weeklyPct !== null ? u.weeklyPct : 100
+        readonly property int fiveHPct: u && u.fiveHPct !== null ? u.fiveHPct : 100
+        readonly property color weeklyColor: weeklyPct < 20 ? Theme.coral : (weeklyPct < 50 ? Theme.amber : Theme.mint)
+        readonly property color fiveHColor: fiveHPct < 20 ? Theme.coral : (fiveHPct < 50 ? Theme.amber : Theme.cyan)
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 10
+
+            Text {
+                text: "Gemini"
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.bold: true
+                color: Theme.textPrimary
+            }
+
+            Text {
+                visible: dock.agyUsage === null
+                text: dock.agyUsageLoading ? "checking quota..." : (dock.agyUsageError || "—")
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                color: Theme.textMuted
+
+                SequentialAnimation on opacity {
+                    running: dock.activeMode === "agy" && dock.agyUsageLoading && dock.agyUsage === null
+                    loops: Animation.Infinite
+                    NumberAnimation { from: 0.4; to: 1.0; duration: 700 }
+                    NumberAnimation { from: 1.0; to: 0.4; duration: 700 }
+                }
+            }
+
+            // Weekly quota bar + daily budget (expands to fill horizontal space)
+            RowLayout {
+                visible: dock.agyUsage !== null && dock.agyUsage.weeklyPct !== null
+                Layout.fillWidth: true
+                spacing: 6
+
+                Text {
+                    text: "wk"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.textMuted
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 80
+                    implicitHeight: 6
+                    radius: 3
+                    color: Qt.rgba(1, 1, 1, 0.08)
+
+                    Rectangle {
+                        height: parent.height
+                        width: Math.max(0, Math.min(parent.width, parent.width * (agyQuotaStrip.weeklyPct / 100)))
+                        radius: 3
+                        color: agyQuotaStrip.weeklyColor
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    }
+                }
+
+                Text {
+                    text: agyQuotaStrip.weeklyPct + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: agyQuotaStrip.weeklyColor
+                }
+
+                Text {
+                    visible: dock.agyUsage !== null && dock.agyUsage.perDayPct !== null
+                    text: dock.agyUsage && dock.agyUsage.perDayPct !== null
+                        ? ("· ~" + dock.agyUsage.perDayPct + "%/d (" + dock.agyUsage.daysLeft + "d)")
+                        : ""
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.textMuted
+                }
+            }
+
+            Rectangle {
+                visible: dock.agyUsage !== null && dock.agyUsage.weeklyPct !== null && dock.agyUsage.fiveHPct !== null
+                implicitWidth: 1
+                implicitHeight: 12
+                color: Qt.rgba(1, 1, 1, 0.12)
+            }
+
+            // Smaller 5h rolling quota bar
+            RowLayout {
+                visible: dock.agyUsage !== null && dock.agyUsage.fiveHPct !== null
+                spacing: 5
+
+                Text {
+                    text: "5h"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    color: Theme.textMuted
+                }
+
+                Rectangle {
+                    implicitWidth: 44
+                    implicitHeight: 4
+                    radius: 2
+                    color: Qt.rgba(1, 1, 1, 0.08)
+
+                    Rectangle {
+                        height: parent.height
+                        width: Math.max(0, Math.min(parent.width, parent.width * (agyQuotaStrip.fiveHPct / 100)))
+                        radius: 2
+                        color: agyQuotaStrip.fiveHColor
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    }
+                }
+
+                Text {
+                    text: agyQuotaStrip.fiveHPct + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    color: agyQuotaStrip.fiveHColor
+                }
+            }
+
+            Text {
+                visible: dock.agyUsageLoading && dock.agyUsage !== null
+                text: "updating..."
+                font.family: Theme.fontFamily
+                font.pixelSize: 10
+                color: Theme.textMuted
+
+                SequentialAnimation on opacity {
+                    running: dock.activeMode === "agy" && dock.agyUsageLoading && dock.agyUsage !== null
+                    loops: Animation.Infinite
+                    NumberAnimation { from: 0.35; to: 0.9; duration: 700 }
+                    NumberAnimation { from: 0.9; to: 0.35; duration: 700 }
+                }
+            }
+        }
+    }
+
     // /n unified note hint
     RowLayout {
         visible: dock.activeMode === "note"

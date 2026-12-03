@@ -75,7 +75,7 @@ def read_pty_ring_blocks() -> list[dict[str, object]]:
     for item in data:
         if isinstance(item, dict):
             cmd_str = str(item.get("command") or "")
-            if cmd_str.split(None, 1)[:1] == ["out"]:
+            if cmd_str.split(None, 1)[:1] in (["out"], ["last"]):
                 continue
             blocks.append(
                 {
@@ -907,11 +907,11 @@ def cmd_run(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ask-helper",
-        description="Terminal screen capture and streaming AI CLI helper for 'out' and 'ask'.",
+        description="Terminal screen capture and streaming AI CLI helper for 'last' and 'ask'.",
     )
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
-    p_out = sub.add_parser("out", help="Print output from recent completed command block(s)")
+    p_out = sub.add_parser("last", aliases=["out"], help="Print output from recent completed command block(s)")
     p_out.add_argument("selector", nargs="?", default="1", help="Block selector: N, @N, or A..B")
     p_out.add_argument("-c", "--include-command", action="store_true", help="Prepend '$ <command>' line (default)")
     p_out.add_argument("-o", "--output-only", "--no-command", dest="output_only", action="store_true", help="Omit '$ <command>' header and print output only")

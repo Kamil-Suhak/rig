@@ -721,18 +721,18 @@ class TestAskHelper(unittest.TestCase):
                     [
                         {"command": "ls", "exit_code": 0, "output": ["a.txt", "b.txt"]},
                         {"command": "pytest", "exit_code": 1, "output": ["2 passed"]},
-                        {"command": "out", "exit_code": 0, "output": ["2 passed"]},
+                        {"command": "last", "exit_code": 0, "output": ["2 passed"]},
                     ]
                 ),
                 encoding="utf-8",
             )
             env = {"RIG_TEST_PTY_RING_JSON": str(ring_json)}
 
-            res_out_default = run_cli(BIN_DIR / "ask-helper", ["out"], env=env)
+            res_out_default = run_cli(BIN_DIR / "ask-helper", ["last"], env=env)
             self.assertEqual(res_out_default.returncode, 0, res_out_default.stderr)
             self.assertEqual(res_out_default.stdout.splitlines(), ["$ pytest", "2 passed"])
 
-            res_out = run_cli(BIN_DIR / "ask-helper", ["out", "@2", "-o"], env=env)
+            res_out = run_cli(BIN_DIR / "ask-helper", ["last", "@2", "-o"], env=env)
             self.assertEqual(res_out.returncode, 0, res_out.stderr)
             self.assertEqual(res_out.stdout.splitlines(), ["a.txt", "b.txt"])
 

@@ -23,14 +23,16 @@ Scope {
     property string dmenuPreset: "default"
     property string lastDmenuPrompt: ""
 
-    readonly property bool isTiles: mode === "dmenu" && dmenuPreset === "tiles"
-    readonly property int tileColumns: 4
+    readonly property bool isRow: mode === "dmenu" && dmenuPreset === "row"
+    readonly property bool isTiles: mode === "dmenu" && (dmenuPreset === "tiles" || dmenuPreset === "row")
+    readonly property int tileColumns: isRow ? Math.max(1, filteredItems.length) : 4
 
     readonly property int cardWidth: {
         if (mode !== "dmenu") return 680
         if (dmenuPreset === "compact") return 340
         if (dmenuPreset === "input") return 540
         if (dmenuPreset === "tiles") return 540
+        if (dmenuPreset === "row") return Math.min(760, Math.max(460, filteredItems.length * 124 + 32))
         if (dmenuPreset === "wide") return 820
         return 680
     }
@@ -38,6 +40,7 @@ Scope {
     readonly property int cardHeight: {
         if (mode !== "dmenu") return 460
         if (dmenuPreset === "input") return 118
+        if (dmenuPreset === "row") return 182
         if (dmenuPreset === "tiles") return Math.min(480, 128 + Math.ceil(Math.max(1, filteredItems.length) / tileColumns) * 106)
         if (dmenuPreset === "compact") return Math.min(420, 140 + Math.max(1, filteredItems.length) * 40)
         if (dmenuPreset === "wide") return Math.min(540, 140 + Math.max(1, filteredItems.length) * 40)
@@ -233,12 +236,15 @@ Scope {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 16
-                spacing: 12
+                spacing: launcherScope.isRow ? 8 : 12
 
-                // Search bar
+                // Search bar (visually collapsed in row preset, kept active for keyboard nav)
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 42
+                    implicitHeight: launcherScope.isRow ? 0 : 42
+                    Layout.maximumHeight: launcherScope.isRow ? 0 : 42
+                    opacity: launcherScope.isRow ? 0 : 1
+                    clip: true
                     radius: Theme.radiusPill
                     color: Theme.bgElevated
 
@@ -277,19 +283,32 @@ Scope {
                                 launcherScope.selectedIndex = Math.min(Math.max(0, launcherScope.filteredItems.length - 1), launcherScope.selectedIndex + step)
                             }
                             Keys.onLeftPressed: (ev) => {
-                                if (launcherScope.isTiles && searchInput.cursorPosition === 0) {
+                                if (launcherScope.isTiles && (launcherScope.isRow || searchInput.cursorPosition === 0)) {
                                     launcherScope.selectedIndex = Math.max(0, launcherScope.selectedIndex - 1)
                                     ev.accepted = true
                                 }
                             }
                             Keys.onRightPressed: (ev) => {
-                                if (launcherScope.isTiles && searchInput.cursorPosition === searchInput.text.length) {
+                                if (launcherScope.isTiles && (launcherScope.isRow || searchInput.cursorPosition === searchInput.text.length)) {
                                     launcherScope.selectedIndex = Math.min(Math.max(0, launcherScope.filteredItems.length - 1), launcherScope.selectedIndex + 1)
                                     ev.accepted = true
                                 }
                             }
-                            Keys.onTabPressed: launcherScope.cycleTab(1)
-                            Keys.onBacktabPressed: launcherScope.cycleTab(-1)
+                            Keys.onTabPressed: {
+                                if (launcherScope.isRow && launcherScope.dmenuTabs.length <= 1) {
+                                    launcherScope.selectedIndex = (launcherScope.selectedIndex + 1) % Math.max(1, launcherScope.filteredItems.length)
+                                } else {
+                                    launcherScope.cycleTab(1)
+                                }
+                            }
+                            Keys.onBacktabPressed: {
+                                if (launcherScope.isRow && launcherScope.dmenuTabs.length <= 1) {
+                                    var len = Math.max(1, launcherScope.filteredItems.length)
+                                    launcherScope.selectedIndex = (launcherScope.selectedIndex - 1 + len) % len
+                                } else {
+                                    launcherScope.cycleTab(-1)
+                                }
+                            }
                             Keys.onPressed: (ev) => {
                                 if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_D && launcherScope.mode === "dmenu") {
                                     launcherScope.activateItem("delete")
@@ -315,7 +334,7 @@ Scope {
                 // Results list
                 ListView {
                     id: resultsList
-                    visible: !(launcherScope.mode === "dmenu" && (launcherScope.dmenuPreset === "input" || launcherScope.dmenuPreset === "tiles"))
+                    visible: !(launcherScope.mode === "dmenu" && (launcherScope.dmenuPreset === "input" || launcherScope.isTiles))
                     Layout.fillWidth: true
                     Layout.maximumWidth: parent.width
                     Layout.fillHeight: true
@@ -393,7 +412,7 @@ Scope {
                     Layout.fillHeight: true
                     clip: true
                     cellWidth: Math.floor(width / launcherScope.tileColumns)
-                    cellHeight: 106
+                    cellHeight: launcherScope.isRow ? 116 : 106
                     model: launcherScope.filteredItems
                     currentIndex: launcherScope.selectedIndex
 
@@ -409,19 +428,22 @@ Scope {
                             anchors.margins: 5
                             radius: Theme.radiusPill
                             color: isSel ? Theme.bgHover : (tileMouse.containsMouse ? Theme.bgElevated : Theme.bgPill)
-                            border.width: 1
+                            border.width: isSel ? 1.5 : 1
                             border.color: isSel ? (modelData.accent || Theme.cyan) : Theme.borderSubtle
+                            scale: (launcherScope.isRow && isSel) ? 1.04 : 1.0
+
+                            Behavior on scale { SpringAnimation { spring: 5.0; damping: 0.35 } }
 
                             ColumnLayout {
                                 anchors.centerIn: parent
                                 width: parent.width - 14
-                                spacing: 8
+                                spacing: launcherScope.isRow ? 10 : 8
 
                                 Text {
                                     visible: (modelData.glyph || "") !== ""
                                     text: modelData.glyph || ""
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 30
+                                    font.pixelSize: launcherScope.isRow ? 34 : 30
                                     color: modelData.accent || Theme.cyan
                                     Layout.alignment: Qt.AlignHCenter
                                 }

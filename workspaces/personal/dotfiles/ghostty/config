@@ -7,7 +7,8 @@ cursor-style-blink = true
 
 # Look & feel
 theme = Atom One Dark
-background-opacity = 0.94
+background-opacity = 0.92
+background-opacity-cells = true
 background-blur-radius = 20
 window-padding-x = 10
 window-padding-y = 8

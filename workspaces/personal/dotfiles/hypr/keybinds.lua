@@ -14,7 +14,8 @@ local closeWindowBind = hl.bind(mainMod .. " + X", hl.dsp.window.close()) -- Clo
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(fileManager)) -- Open file manager (Yazi)
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" })) -- Toggle floating window
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu)) -- App launcher in CommandDock (Quickshell)
-hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bottom CommandDock (Quickshell)
+hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bottom CommandDock (Quickshell)
+hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs ipc call dock openCmd '/'")) -- CommandDock with '/' prefilled (Quickshell)
 hl.bind(mainMod .. " + equal", hl.dsp.exec_cmd("qs ipc call math toggle")) -- Math doodle scratchpad (Quickshell)
 hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs ipc call overview toggle")) -- Live workspace overview (Quickshell)
 hl.bind("ALT + Space", hl.dsp.exec_cmd("qs ipc call briefing toggle")) -- News briefing popover (Quickshell)
@@ -24,7 +25,7 @@ hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit")) -- Toggle split orienta
 
 -- Apps & quick actions
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("ghostty -e agy -c")) -- Resume latest Antigravity CLI session
-hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("brave")) -- Open Brave browser
+hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("brave-origin")) -- Open Brave Origin browser
 hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code")) -- Open VS Code (default profile)
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("obsidian")) -- Open Obsidian
 hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("ghostty --class=com.spotatui.scratch -e spotatui")) -- Open Spotatui in scratchpad

@@ -36,3 +36,4 @@ _rig_paste_flat() {
 zle -N _rig_paste_flat
 bindkey '^[^V'      _rig_paste_flat
 bindkey '^[[118;7u' _rig_paste_flat
+bindkey '^Xv'       _rig_paste_flat

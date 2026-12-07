@@ -164,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-r", "--raw", action="store_true", help="Target raw/<topic>.md")
     parser.add_argument("-l", "--list", action="store_true", help="List project wiki hubs and raw notes")
     parser.add_argument("-t", "--topic", action="store_true", help="Pick target repo/topic interactively with fzf (saves to raw/)")
+    parser.add_argument("--vault", help="Override Obsidian vault directory path (defaults to active workspace vault)")
     parser.add_argument("--obsidian", action="store_true", help="Open note in Obsidian via URI")
     return parser
 
@@ -172,8 +173,11 @@ def main(argv: list[str] | None = None) -> int:
     raw_argv = sys.argv[1:] if argv is None else argv
     args = build_parser().parse_args(normalize_legacy_flags(raw_argv))
 
-    workspace = os.environ.get("RIG_WORKSPACE", "personal")
-    vault = resolve_workspace_vault(resolve_rig_root(), workspace)
+    if args.vault:
+        vault = Path(args.vault).expanduser().resolve()
+    else:
+        workspace = os.environ.get("RIG_WORKSPACE", "personal")
+        vault = resolve_workspace_vault(resolve_rig_root(), workspace)
 
     tokens = list(args.tokens)
     piped_stdin = sys.stdin.read() if not sys.stdin.isatty() else ""

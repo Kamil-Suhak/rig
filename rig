@@ -637,6 +637,21 @@ class RigApp:
             for link in self.get_desired_dotfile_links(workspace):
                 rows.append(("Dotfiles", link["name"], "Symlink", get_link_status(link["source"], link["target"]), str(link["target"])))
 
+        if self.should_process("tools"):
+            local_bin = self.home_dir / ".local" / "bin"
+            pty_ring_bin = local_bin / "pty-ring"
+            pty_ring_zsh = self.home_dir / ".local" / "share" / "pty-ring" / "init.zsh"
+            clipcmp_bin = local_bin / "clipcmp"
+            if pty_ring_bin.is_file() and pty_ring_zsh.is_file():
+                pty_status = "Installed"
+            elif pty_ring_bin.is_file():
+                pty_status = "Missing init.zsh"
+            else:
+                pty_status = "Missing on Machine"
+            rows.append(("Tools", "pty-ring", "Binary", pty_status, str(pty_ring_bin)))
+            cmp_status = "Installed" if clipcmp_bin.is_file() else "Missing on Machine"
+            rows.append(("Tools", "clipcmp", "Binary", cmp_status, str(clipcmp_bin)))
+
         headers = ("Subsystem", "Target", "Mode", "Status", "Path")
         widths = [max(len(headers[i]), *(len(r[i]) for r in rows)) for i in range(5)] if rows else [len(h) for h in headers]
         fmt = "  ".join(f"{{:<{w}}}" for w in widths)

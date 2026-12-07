@@ -75,7 +75,7 @@ def read_pty_ring_blocks() -> list[dict[str, object]]:
     for item in data:
         if isinstance(item, dict):
             cmd_str = str(item.get("command") or "")
-            if cmd_str.split(None, 1)[:1] in (["out"], ["last"]):
+            if cmd_str.split(None, 1)[:1] in (["out"], ["last"], ["lst"]):
                 continue
             blocks.append(
                 {
@@ -488,26 +488,71 @@ def cmd_out(args: argparse.Namespace) -> int:
     if not blocks:
         print(_ce(sys.stderr, "No completed command blocks recorded in pty-ring yet.", "yellow"), file=sys.stderr)
         return 1
-    try:
-        indices = resolve_block_indices(args.selector, len(blocks))
-    except ValueError as exc:
-        print(_ce(sys.stderr, str(exc), "red"), file=sys.stderr)
-        return 2
-    if not indices:
-        print(
-            _ce(sys.stderr, f"Selector '{args.selector}' matched none of the {len(blocks)} captured block(s).", "yellow"),
-            file=sys.stderr,
+    if args.interactive:
+        if not shutil.which("fzf"):
+            print(_ce(sys.stderr, "fzf is required for interactive block picking (-i/-p).", "yellow"), file=sys.stderr)
+            return 1
+        lines: list[str] = []
+        total = len(blocks)
+        for idx in range(total - 1, -1, -1):
+            offset = total - idx
+            cmd_line = str(blocks[idx].get("command") or "").replace("\t", " ").replace("\n", " ")
+            lines.append(f"@{offset}\t{cmd_line}")
+        proc = subprocess.run(
+            ["fzf", "-m", "--height", "45%", "--reverse", "--prompt", "last> ", "--with-nth", "1,2"],
+            input="\n".join(lines) + "\n",
+            text=True,
+            capture_output=True,
+            check=False,
         )
-        return 1
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return 1
+        picked: list[int] = []
+        for sel_line in proc.stdout.splitlines():
+            tag = sel_line.split("\t", 1)[0].strip()
+            if tag.startswith("@") and tag[1:].isdigit():
+                off = int(tag[1:])
+                if 1 <= off <= total:
+                    picked.append(total - off)
+        indices = sorted(set(picked))
+        if not indices:
+            return 1
+    else:
+        try:
+            indices = resolve_block_indices(args.selector, len(blocks))
+        except ValueError as exc:
+            print(_ce(sys.stderr, str(exc), "red"), file=sys.stderr)
+            return 2
+        if not indices:
+            print(
+                _ce(sys.stderr, f"Selector '{args.selector}' matched none of the {len(blocks)} captured block(s).", "yellow"),
+                file=sys.stderr,
+            )
+            return 1
 
-    for pos, idx in enumerate(indices):
-        if pos > 0:
-            print()
-        blk = blocks[idx]
-        if not args.output_only:
-            print(f"$ {blk['command']}")
-        for line in blk["output"]:  # type: ignore[attr-defined]
-            print(line)
+    if args.commands_only:
+        rendered = "\n".join(str(blocks[idx]["command"]) for idx in indices)
+    else:
+        parts: list[str] = []
+        for idx in indices:
+            blk = blocks[idx]
+            lines_out: list[str] = []
+            if not args.output_only:
+                lines_out.append(f"$ {blk['command']}")
+            lines_out.extend(blk["output"])  # type: ignore[arg-type]
+            parts.append("\n".join(lines_out))
+        rendered = "\n\n".join(parts)
+
+    if args.copy:
+        if shutil.which("wl-copy"):
+            subprocess.run(["wl-copy"], input=rendered, text=True, check=False)
+        else:
+            from _rig_common import write_clipboard
+            write_clipboard(rendered)
+        print(_ce(sys.stderr, f"✓ Copied {len(indices)} block(s) to clipboard.", "green"), file=sys.stderr)
+        return 0
+
+    print(rendered)
     return 0
 
 
@@ -911,10 +956,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
-    p_out = sub.add_parser("last", aliases=["out"], help="Print output from recent completed command block(s)")
+    p_out = sub.add_parser("lst", aliases=["last", "out"], help="Print output from recent completed command block(s)")
     p_out.add_argument("selector", nargs="?", default="1", help="Block selector: N, @N, or A..B")
-    p_out.add_argument("-c", "--include-command", action="store_true", help="Prepend '$ <command>' line (default)")
-    p_out.add_argument("-o", "--output-only", "--no-command", dest="output_only", action="store_true", help="Omit '$ <command>' header and print output only")
+    p_out.add_argument("-i", "--input", "--commands", dest="commands_only", action="store_true", help="Print only the command line(s) without output")
+    p_out.add_argument("-o", "--output", "--output-only", "--no-command", dest="output_only", action="store_true", help="Omit '$ <command>' header and print output only")
+    p_out.add_argument("-c", "--copy", action="store_true", help="Copy result to clipboard instead of printing")
+    p_out.add_argument("-p", "--pick", dest="interactive", action="store_true", help="Interactively pick block(s) with fzf")
+    p_out.add_argument("--include-command", action="store_true", help=argparse.SUPPRESS)
     p_out.add_argument("--fallback-command", help="Fallback command name if top prompt scrolled off")
     p_out.set_defaults(func=cmd_out)
 

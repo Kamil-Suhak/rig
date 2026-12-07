@@ -9,6 +9,34 @@ mkcd() {
     mkdir -p -- "$1" && cd -- "$1"
 }
 
+# @cmd: cap — Copy absolute path of a file or directory (default: .) to clipboard
+cap() {
+    if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
+        printf 'Usage: cap [<path>]\n\nResolve realpath (default: .) and copy it to the clipboard.\n'
+        return 0
+    fi
+    local target="${1:-.}"
+    local resolved
+    resolved="$(realpath -- "$target")" || return $?
+    if command -v wl-copy >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        printf '%s' "$resolved" | wl-copy
+    elif command -v pbcopy >/dev/null 2>&1; then
+        printf '%s' "$resolved" | pbcopy
+    elif command -v clip.exe >/dev/null 2>&1; then
+        printf '%s' "$resolved" | clip.exe
+    elif command -v xclip >/dev/null 2>&1; then
+        printf '%s' "$resolved" | xclip -selection clipboard
+    else
+        "${RIG_PYTHON:-python3}" - "$RIG_ROOT" "$resolved" <<'PY' || true
+import sys
+sys.path.insert(0, sys.argv[1] + "/configs/bin")
+from _rig_common import write_clipboard
+write_clipboard(sys.argv[2])
+PY
+    fi
+    printf '%s\n' "$resolved"
+}
+
 _rig_project_roots_list() {
     local roots_file="${RIG_PROJECT_ROOTS:-${RIG_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/rig}/project-roots}"
     if [ ! -f "$roots_file" ]; then

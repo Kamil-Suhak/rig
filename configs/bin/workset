@@ -719,7 +719,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  add [<name>] --dirty               Append git modified/unpushed files to workset\n"
             "  rm [<name>] <file>...              Remove files from current or named workset\n"
             "  sync [<name>]                      Replace workset file list with git modified/unpushed files\n"
-            "  show [<name>] [--archived]         Print workset note\n"
+            "  show [<name>] [-f|--files] [--archived]\n"
+            "                                     Print workset note (or only its file paths with -f)\n"
             "  edit [<name>]                      Open workset note in editor\n"
             "  open [<name>]                      Open workset in VS Code (folders + -g files)\n"
             "  gh [<name>]                        Open workset issue_url (or repo remote) in Brave\n"
@@ -729,7 +730,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("tokens", nargs="*", help="Action and arguments")
-    parser.add_argument("-f", "--files", nargs="+", dest="files_flag", help="Files to add/remove (on 'add'/'rm')")
+    parser.add_argument("-f", "--files", nargs="*", default=None, dest="files_flag", help="Files to add/remove (on 'add'/'rm') or print only files (on 'show')")
     parser.add_argument("--dirty", action="store_true", help="Add git modified/unpushed files ('add' only)")
     parser.add_argument("--url", help="Issue URL for 'new'")
     parser.add_argument("--from-gh", help="GitHub issue number/URL to pre-populate issue_url and overview for 'new'")
@@ -802,8 +803,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.from_gh and action != "new":
         print(ctext("--from-gh is only valid with 'new'.", "red"), file=sys.stderr)
         return 2
-    if args.files_flag and action not in ("add", "rm"):
-        print(ctext("--files is only valid with 'add' or 'rm'.", "red"), file=sys.stderr)
+    if args.files_flag is not None and action not in ("add", "rm", "show"):
+        print(ctext("--files is only valid with 'add', 'rm', or 'show'.", "red"), file=sys.stderr)
+        return 2
+    if args.files_flag is not None and action in ("add", "rm") and not args.files_flag:
+        print(ctext("--files requires at least one file path with 'add' or 'rm'.", "red"), file=sys.stderr)
         return 2
     if args.dirty and action != "add":
         print(ctext("--dirty is only valid with 'add'.", "red"), file=sys.stderr)
@@ -1047,9 +1051,38 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if action == "show":
-            note_path = resolve_workset_note(item, archived=args.archived, interactive=True)
-            print(f"\n{ctext('Workset:', 'cyan')} {ctext(note_path.stem, 'white')} ({note_path})")
+            show_item = item
+            if not show_item and args.files_flag:
+                if len(args.files_flag) > 1:
+                    print(ctext(f"Unexpected arguments: {', '.join(args.files_flag[1:])}", "red"), file=sys.stderr)
+                    return 2
+                show_item = args.files_flag[0]
+            elif show_item and args.files_flag:
+                print(ctext(f"Unexpected arguments: {', '.join(args.files_flag)}", "red"), file=sys.stderr)
+                return 2
+            note_path = resolve_workset_note(show_item, archived=args.archived, interactive=True)
             content = note_path.read_text(encoding="utf-8", errors="replace")
+            if args.files_flag is not None:
+                metadata, body = _parse_frontmatter(content)
+                entries = _extract_files_section(body)
+                if not entries:
+                    if sys.stdout.isatty():
+                        print(ctext("(no files in workset)", "yellow"))
+                    return 0
+                seen: set[str] = set()
+                for line in entries:
+                    p = _decode_workset_path(line, metadata)
+                    resolved = p.resolve() if p.exists() else p
+                    key = str(resolved)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    if sys.stdout.isatty() and not p.is_file():
+                        print(f"{key} {ctext('(missing)', 'yellow')}")
+                    else:
+                        print(key)
+                return 0
+            print(f"\n{ctext('Workset:', 'cyan')} {ctext(note_path.stem, 'white')} ({note_path})")
             if content:
                 print(content.rstrip())
             return 0

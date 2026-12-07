@@ -447,13 +447,6 @@
       "workspaces": ["personal"]
     },
     {
-      "id": "Hyprlock",
-      "arch": "hyprlock",
-      "name": "Hyprlock",
-      "category": "Desktop",
-      "workspaces": ["personal"]
-    },
-    {
       "id": "Hypridle",
       "arch": "hypridle",
       "name": "Hypridle",
@@ -475,9 +468,9 @@
       "workspaces": ["personal"]
     },
     {
-      "id": "GreetdTuigreet",
-      "arch": "greetd-tuigreet",
-      "name": "tuigreet Greeter",
+      "id": "Plymouth",
+      "arch": "plymouth",
+      "name": "Plymouth Boot Splash",
       "category": "Desktop",
       "workspaces": ["personal"]
     },
@@ -541,6 +534,30 @@
       "id": "SevenZip",
       "arch": "7zip",
       "name": "7-Zip",
+      "category": "CLI"
+    },
+    {
+      "id": "Poppler",
+      "arch": "poppler",
+      "name": "Poppler (PDF tools & Yazi preview)",
+      "category": "CLI"
+    },
+    {
+      "id": "Resvg",
+      "arch": "resvg",
+      "name": "resvg (SVG renderer & Yazi preview)",
+      "category": "CLI"
+    },
+    {
+      "id": "ImageMagick",
+      "arch": "imagemagick",
+      "name": "ImageMagick (image tools & Yazi preview)",
+      "category": "CLI"
+    },
+    {
+      "id": "Helix",
+      "arch": "helix",
+      "name": "Helix Modal Editor",
       "category": "CLI"
     },
     {
@@ -733,7 +750,8 @@
         { "name": "mdcat", "repoSubpath": "mdcat", "localTarget": "~/.config/mdcat" },
         { "name": "micro", "repoSubpath": "micro", "localTarget": "~/.config/micro" },
         { "name": "ghostty", "repoSubpath": "ghostty", "localTarget": "~/.config/ghostty" },
-        { "name": "update-agy", "repoSubpath": "bin/update-agy", "localTarget": "~/.local/bin/update-agy" },
+        { "name": "agy-update", "repoSubpath": "bin/agy-update", "localTarget": "~/.local/bin/agy-update" },
+        { "name": "agy-rc-notify", "repoSubpath": "bin/agy-rc-notify", "localTarget": "~/.local/bin/agy-rc-notify" },
         { "name": "aur-safe", "repoSubpath": "bin/aur-safe", "localTarget": "~/.local/bin/aur-safe" },
         { "name": "btop", "repoSubpath": "btop", "localTarget": "~/.config/btop" },
         { "name": "gtk-3.0", "repoSubpath": "gtk-3.0", "localTarget": "~/.config/gtk-3.0" },

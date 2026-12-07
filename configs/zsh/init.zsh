@@ -147,8 +147,8 @@ EOF
 
     local env_dir="${1:-.venv}"
     if [ ! -d "$env_dir" ]; then
-        printf "Creating virtual environment in '%s'...\n" "$env_dir"
-        "$RIG_PYTHON" -m venv "$env_dir" || return 1
+        printf "Creating virtual environment in '%s' with uv...\n" "$env_dir"
+        uv venv "$env_dir" || return 1
     fi
 
     if [ -f "$env_dir/bin/activate" ]; then
@@ -160,11 +160,6 @@ EOF
         return 1
     fi
     printf 'Activated %s (%s)\n' "$env_dir" "$("$RIG_PYTHON" --version 2>&1)"
-}
-
-# @cmd: cmp — Compare two files, file vs clipboard, or two consecutive clipboard copies (via clipcmp)
-cmp() {
-    clipcmp "$@"
 }
 
 # @cmd: jwt — Decode JWT header, payload, and expiration from arg, stdin, or clipboard
@@ -185,6 +180,51 @@ rig() {
 # @cmd: try — Temporarily install and run an Arch/AUR package, then keep, add to rig, or remove
 try() {
     "${RIG_PYTHON:-python3}" "$RIG_ROOT/configs/bin/try" "$@"
+}
+
+# @cmd: hx — Alias for 'helix'
+alias hx='helix'
+
+# @cmd: rigedit — Open local, workspace, or shared Zsh profile in $EDITOR
+rigedit() {
+    local editor="${VISUAL:-${EDITOR:-micro}}"
+    local target=""
+    local arg="${1:-local}"
+    case "$arg" in
+        -h|--help)
+            cat <<'EOF'
+Usage: rigedit [local|ws|workspace|shared|init|<module>]
+
+Open a Zsh profile in $VISUAL/$EDITOR:
+  local (default)    Local machine override ($RIG_LOCAL_PROFILE)
+  ws, workspace      Active workspace profile (workspaces/$RIG_WORKSPACE/zsh/profile.zsh)
+  shared, init       Shared entry point (configs/zsh/init.zsh)
+  <module>           Shared module (e.g. ai, git, navigation, search, keybinds, worksets)
+EOF
+            return 0
+            ;;
+        local)
+            target="${RIG_LOCAL_PROFILE:-$HOME/.local/state/rig/profile.local.zsh}"
+            mkdir -p "$(dirname "$target")"
+            ;;
+        ws|workspace)
+            local ws="${RIG_WORKSPACE:-personal}"
+            target="$RIG_ROOT/workspaces/$ws/zsh/profile.zsh"
+            ;;
+        shared|init)
+            target="$RIG_ROOT/configs/zsh/init.zsh"
+            ;;
+        *)
+            local candidate="$RIG_ROOT/configs/zsh/${arg%.zsh}.zsh"
+            if [ -f "$candidate" ]; then
+                target="$candidate"
+            else
+                printf "✖ rigedit: Unknown profile '%s' (try: local, ws, shared, ai, git, navigation, search, keybinds)\n" "$arg" >&2
+                return 1
+            fi
+            ;;
+    esac
+    eval "$editor \"\$target\""
 }
 
 # --- Prompt Context Variables & Interactive Zsh Configuration ---

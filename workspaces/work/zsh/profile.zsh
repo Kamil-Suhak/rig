@@ -20,8 +20,10 @@ export RIG_ASK_ENGINE="copilot"
 if [ -z "${EDITOR:-}" ]; then
     if command -v micro >/dev/null 2>&1; then
         export EDITOR=micro
+        export VISUAL="${VISUAL:-micro}"
     elif command -v nano >/dev/null 2>&1; then
         export EDITOR=nano
+        export VISUAL="${VISUAL:-nano}"
     fi
 fi
 

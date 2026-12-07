@@ -95,6 +95,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("hypridle")
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("clipse -listen")
+    hl.exec_cmd("agy remote-control start")
 end)
 
 
@@ -108,6 +109,8 @@ hl.env("XCURSOR_THEME", "Qogir-cursors")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+hl.env("EDITOR", "micro")
+hl.env("VISUAL", "micro")
 
 
 -----------------------
@@ -258,6 +261,7 @@ hl.config({
     misc = {
         force_default_wallpaper = 0,    -- Set to 0 or 1 to disable the anime mascot wallpapers
         disable_hyprland_logo   = true, -- If true disables the random hyprland logo / anime girl background. :(
+        session_lock_xray       = true, -- Keep rendering desktop behind WlSessionLock for smooth unlock dissolve
     },
     render = {
         cm_auto_hdr    = 0,

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Invoked via systemd ExecStopPost for antigravity-cli-daemon.service.
+[[ "${SERVICE_RESULT:-}" == "success" ]] && exit 0
+
+max_attempts=6
+halfway=$((max_attempts / 2))
+restarts="$(systemctl --user show -p NRestarts --value antigravity-cli-daemon.service 2>/dev/null || echo 0)"
+attempt=$((restarts + 1))
+
+if [[ "$attempt" -eq "$halfway" ]]; then
+  notify-send -u normal -a "agy" "agy remote-control" \
+    "Retry ${attempt}/${max_attempts} failed (exit ${EXIT_STATUS:-?}) — still trying..." 2>/dev/null || true
+elif [[ "$attempt" -eq "$max_attempts" ]]; then
+  notify-send -u critical -a "agy" "agy remote-control" \
+    "Daemon hit retry cap (${max_attempts}/${max_attempts}, exit ${EXIT_STATUS:-?}) and stopped." 2>/dev/null || true
+fi

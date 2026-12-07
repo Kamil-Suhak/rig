@@ -18,6 +18,8 @@ hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bo
 hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs ipc call dock openCmd '/'")) -- CommandDock with '/' prefilled (Quickshell)
 hl.bind(mainMod .. " + equal", hl.dsp.exec_cmd("qs ipc call math toggle")) -- Math doodle scratchpad (Quickshell)
 hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs ipc call overview toggle")) -- Live workspace overview (Quickshell)
+hl.bind("ALT + Tab", hl.dsp.exec_cmd("qs ipc call alttab next")) -- MRU window switcher next (Quickshell)
+hl.bind("ALT + SHIFT + Tab", hl.dsp.exec_cmd("qs ipc call alttab prev")) -- MRU window switcher prev (Quickshell)
 hl.bind("ALT + Space", hl.dsp.exec_cmd("qs ipc call briefing toggle")) -- News briefing popover (Quickshell)
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("qs ipc call lock lock")) -- Lock screen (Quickshell)
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo()) -- Toggle pseudotile
@@ -80,7 +82,7 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true }) -- 
 hl.window_rule({ name = "float-bluetui", float = true, match = { class = "^(com\\.bluetui\\.float)$" } })
 
 -- Laptop multimedia keys for volume and LCD brightness (with Quickshell OSD)
-hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true }) -- Volume up
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true }) -- Volume up
 hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),        { locked = true, repeating = true }) -- Volume down
 hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),       { locked = true, repeating = true }) -- Mute audio
 hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),     { locked = true, repeating = true }) -- Mute microphone

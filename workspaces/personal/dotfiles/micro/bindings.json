@@ -1,1 +1,8 @@
-{}
+{
+    "Ctrl-H": "DeleteWordLeft",
+    "CtrlBackspace": "DeleteWordLeft",
+    "Shift-MouseWheelUp": "lua:initlua.scrollLeft",
+    "Shift-MouseWheelDown": "lua:initlua.scrollRight",
+    "MouseWheelLeft": "lua:initlua.scrollLeft",
+    "MouseWheelRight": "lua:initlua.scrollRight"
+}

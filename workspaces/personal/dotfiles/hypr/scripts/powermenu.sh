@@ -8,7 +8,6 @@ cat > "$spec_file" <<'EOF'
 {
   "prompt": "Power",
   "preset": "row",
-  "message": "←/→ select · Enter confirm · Esc cancel",
   "items": [
     { "label": "Lock",     "info": "Lock",     "glyph": "󰌾", "accent": "#33ccff" },
     { "label": "Suspend",  "info": "Suspend",  "glyph": "󰤄", "accent": "#00ff99" },
@@ -25,7 +24,13 @@ choice=$(printf '%s' "$raw" | sed -n 's/.*"info"[[:space:]]*:[[:space:]]*"\([^"]
 case "$choice" in
   Lock)     qs ipc call lock lock ;;
   Suspend)  systemctl suspend ;;
-  Logout)   hyprctl dispatch exit ;;
+  Logout)
+    if [ -n "${XDG_SESSION_ID:-}" ]; then
+      loginctl terminate-session "$XDG_SESSION_ID"
+    else
+      hyprctl dispatch exit
+    fi
+    ;;
   Reboot)   systemctl reboot ;;
   Shutdown) systemctl poweroff ;;
 esac

@@ -1,3 +1,5 @@
 {
-    "colorscheme": "atom-dark"
+    "colorscheme": "atom-dark",
+    "lsp.server": "lua=lua-language-server",
+    "lsp.formatOnSave": false
 }

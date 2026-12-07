@@ -1,25 +1,115 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-pkg_dir="${1:-$HOME/code/agy-downloads/antigravity-cli}"
-pkgbuild="$pkg_dir/PKGBUILD"
+check_only=0
+pkg_dir=""
 
-if [[ ! -f "$pkgbuild" ]]; then
-  echo "PKGBUILD not found at: $pkgbuild" >&2
-  echo "Move your antigravity-cli folder to $HOME/.local/src/antigravity-cli or pass its path as an argument." >&2
-  exit 1
-fi
+usage() {
+  cat <<'EOF'
+Usage: agy-update [OPTIONS] [PKG_DIR]
+
+Check for antigravity-cli updates from GitHub releases and build/install via PKGBUILD.
+
+Options:
+  -c, --check   Check if an update is available without installing
+  -h, --help    Show this help message
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -c|--check)
+      check_only=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      pkg_dir="$1"
+      shift
+      ;;
+  esac
+done
+
+pkg_dir="${pkg_dir:-$HOME/code/agy-downloads/antigravity-cli}"
+pkgbuild="$pkg_dir/PKGBUILD"
 
 latest="$(gh release view --repo google-antigravity/antigravity-cli --json tagName -q .tagName)"
 latest="${latest#v}"
 
 installed="$(pacman -Q antigravity-cli 2>/dev/null | awk '{print $2}' | cut -d- -f1 || true)"
-pkgbuild_ver="$(sed -n 's/^pkgver=//p' "$pkgbuild" | head -n1)"
-current="${installed:-$pkgbuild_ver}"
+pkgbuild_ver=""
+if [[ -f "$pkgbuild" ]]; then
+  pkgbuild_ver="$(sed -n 's/^pkgver=//p' "$pkgbuild" | head -n1)"
+fi
+current="${installed:-${pkgbuild_ver:-none}}"
 
 if [[ "$installed" == "$latest" ]]; then
   echo "antigravity-cli is already up to date ($latest)"
   exit 0
+fi
+
+echo "Update available: $current -> $latest"
+
+if [[ "$check_only" -eq 1 ]]; then
+  exit 0
+fi
+
+if [[ ! -f "$pkgbuild" ]]; then
+  echo "PKGBUILD not found at: $pkgbuild" >&2
+  echo "Move your antigravity-cli folder to $HOME/code/agy-downloads/antigravity-cli or pass its path as an argument." >&2
+  exit 1
+fi
+
+get_running_agy() {
+  pgrep -a -f '(^|/)agy( |$)' 2>/dev/null | grep -v 'remote-control serve' | awk -v self="$$" -v ppid="$PPID" '$1 != self && $1 != ppid' || true
+}
+
+running_agy="$(get_running_agy)"
+if [[ -n "$running_agy" ]]; then
+  echo "agy is currently running:"
+  printf '  %s\n' "$running_agy"
+  read -r -p "Close running agy instance(s) and install $latest? [y/N] " ans
+  case "${ans,,}" in
+    y|yes)
+      mapfile -t pids < <(awk '{print $1}' <<<"$running_agy")
+      kill -TERM "${pids[@]}" 2>/dev/null || true
+      for _ in {1..20}; do
+        [[ -z "$(get_running_agy)" ]] && break
+        sleep 0.3
+      done
+      remaining="$(get_running_agy)"
+      if [[ -n "$remaining" ]]; then
+        mapfile -t rem_pids < <(awk '{print $1}' <<<"$remaining")
+        kill -KILL "${rem_pids[@]}" 2>/dev/null || true
+        sleep 0.3
+      fi
+      if [[ -n "$(get_running_agy)" ]]; then
+        echo "Some agy processes did not exit cleanly; aborting." >&2
+        exit 1
+      fi
+      ;;
+    *)
+      echo "Aborted. Close agy and re-run agy-update when ready."
+      exit 0
+      ;;
+  esac
+else
+  read -r -p "Install antigravity-cli $latest? [Y/n] " ans
+  case "${ans,,}" in
+    ""|y|yes) ;;
+    *)
+      echo "Aborted."
+      exit 0
+      ;;
+  esac
 fi
 
 echo "Updating antigravity-cli: $current -> $latest"

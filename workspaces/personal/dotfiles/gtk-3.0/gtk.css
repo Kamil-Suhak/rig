@@ -1,0 +1,14 @@
+/* Make GTK3 text-selection highlight visible yet understated on dark backgrounds */
+entry selection,
+entry selection:focus,
+headerbar entry selection,
+.titlebar entry selection,
+spinbutton:not(.vertical) selection,
+textview text selection,
+textview text selection:focus,
+.view text selection,
+.view text selection:focus,
+label selection {
+  background-color: shade(@accent_bg_color, 0.55);
+  color: @accent_fg_color;
+}

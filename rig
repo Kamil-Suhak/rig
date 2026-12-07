@@ -1454,6 +1454,108 @@ class RigApp:
         print(ctext("\nMachine setup complete!\n", "green"))
         return 0
 
+    def cmd_sync(self, sub_action: str | None, target_name: str | None) -> int:
+        sub = (sub_action or "").lower()
+        if sub in ("help", "-h", "--help"):
+            print(SYNC_HELP.rstrip())
+            return 0
+        if sub == "pr" and (target_name or "").lower() in ("help", "-h", "--help"):
+            print(SYNC_PR_HELP.rstrip())
+            return 0
+
+        def _git(cmd: list[str], *, check: bool = True, capture: bool = False) -> subprocess.CompletedProcess[str]:
+            full = ["git", "-C", str(SCRIPT_DIR), *cmd]
+            if self.args.what_if and cmd[0] not in ("remote", "status", "rev-parse", "branch", "rev-list"):
+                badge("WHAT-IF", "cyan", " ".join(full))
+                return subprocess.CompletedProcess(full, 0, "", "")
+            return subprocess.run(full, text=True, capture_output=capture, check=check)
+
+        remotes_out = _git(["remote"], capture=True, check=False).stdout.splitlines()
+        remotes = {r.strip() for r in remotes_out if r.strip()}
+        has_upstream = "upstream" in remotes
+        source_remote = "upstream" if has_upstream else "origin"
+        if source_remote not in remotes:
+            badge("ERROR", "red", f"No '{source_remote}' remote configured in {SCRIPT_DIR}.")
+            return 1
+
+        # Refuse to run with uncommitted changes
+        dirty = _git(["status", "--porcelain"], capture=True, check=False).stdout.strip()
+        if dirty:
+            badge("ERROR", "red", "Working tree has uncommitted changes. Commit or stash before running 'rig sync'.")
+            return 1
+
+        cur_branch = _git(["rev-parse", "--abbrev-ref", "HEAD"], capture=True, check=False).stdout.strip()
+
+        if sub == "pr":
+            if not target_name:
+                badge("ERROR", "red", "Usage: rig sync pr <branch-name>  (run 'rig sync pr --help' for details)")
+                return 2
+            branch = target_name.strip()
+            print(ctext(f"\n=== Rig Sync PR ({branch} -> {source_remote}/main) ===", "cyan"))
+
+            if cur_branch != branch:
+                exists = _git(["rev-parse", "--verify", f"refs/heads/{branch}"], capture=True, check=False).returncode == 0
+                if exists:
+                    _git(["checkout", branch])
+                else:
+                    _git(["checkout", "-b", branch])
+
+            _git(["fetch", source_remote, "main"])
+            res = _git(["rebase", f"{source_remote}/main"], check=False)
+            if res.returncode != 0:
+                badge("ERROR", "red", "Rebase hit conflicts. Resolve them, run 'git rebase --continue', then re-run 'rig sync pr'.")
+                return res.returncode
+
+            push_remote = "origin" if "origin" in remotes else source_remote
+            _git(["push", "-u", push_remote, branch, "--force-with-lease"])
+
+            if has_upstream:
+                upstream_url = _git(["remote", "get-url", "upstream"], capture=True, check=False).stdout.strip()
+                origin_url = _git(["remote", "get-url", "origin"], capture=True, check=False).stdout.strip()
+                m_up = re.search(r"github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?$", upstream_url)
+                m_or = re.search(r"github\.com[:/]([^/]+)/", origin_url)
+                if m_up and m_or:
+                    pr_url = f"https://github.com/{m_up.group(1)}/compare/main...{m_or.group(1)}:{branch}?expand=1"
+                    badge("PR", "green", f"Open PR: {pr_url}")
+                else:
+                    badge("PR", "green", f"Pushed '{branch}' to '{push_remote}'. Open a PR into upstream/main.")
+            else:
+                badge("OK", "green", f"Pushed '{branch}' to '{push_remote}'.")
+            return 0
+
+        if sub not in ("", "pull"):
+            badge("ERROR", "red", f"Unknown sync subcommand '{sub_action}'. Run 'rig sync --help' for usage.")
+            return 2
+
+        print(ctext(f"\n=== Rig Sync ({source_remote}/main -> main) ===", "cyan"))
+        if cur_branch != "main":
+            _git(["checkout", "main"])
+
+        _git(["fetch", source_remote, "main"])
+
+        ahead = 0
+        if not self.args.what_if:
+            cnt = _git(["rev-list", "--count", f"{source_remote}/main..HEAD"], capture=True, check=False).stdout.strip()
+            ahead = int(cnt) if cnt.isdigit() else 0
+
+        if ahead == 0:
+            badge("SYNC", "cyan", f"No local commits ahead — fast-forwarding main to {source_remote}/main")
+            res = _git(["merge", "--ff-only", f"{source_remote}/main"], check=False)
+        else:
+            badge("SYNC", "yellow", f"{ahead} local commit(s) ahead — rebasing linearly onto {source_remote}/main")
+            res = _git(["rebase", f"{source_remote}/main"], check=False)
+
+        if res.returncode != 0:
+            badge("ERROR", "red", "Sync failed. Resolve any conflicts and re-run 'rig sync'.")
+            return res.returncode
+
+        if has_upstream and "origin" in remotes and not self.args.no_mirror:
+            badge("MIRROR", "cyan", "Mirroring main -> origin/main so work fork stays in lockstep")
+            _git(["push", "origin", "main"])
+
+        badge("OK", "green", "Rig repository is in sync.")
+        return 0
+
     def run(self) -> int:
         action = (self.args.action or "status").lower()
         sub = (self.args.sub_action or "").lower()
@@ -1549,6 +1651,8 @@ class RigApp:
             return self.cmd_fonts()
         elif action == "setup":
             return self.cmd_setup()
+        elif action == "sync":
+            return self.cmd_sync(self.args.sub_action, target)
         else:
             badge("ERROR", "red", f"Unknown action: '{action}'. Run 'rig --help' for usage.")
             return 1
@@ -1580,9 +1684,10 @@ def build_parser() -> argparse.ArgumentParser:
         prog="rig",
         description="Rig — Zsh, Starship, Git, and AI configuration manager.",
     )
-    parser.add_argument("action", nargs="?", default="status", help="status|apply|link|diff|edit|bootstrap|workspace|apps|fonts|setup")
-    parser.add_argument("sub_action", nargs="?", help="Sub-action (e.g. workspace subcommand or edit layer)")
-    parser.add_argument("target_name", nargs="?", help="Target workspace or edit item")
+    parser.add_argument("action", nargs="?", default="status", help="status|apply|link|diff|edit|bootstrap|workspace|apps|fonts|setup|sync")
+    parser.add_argument("sub_action", nargs="?", help="Sub-action (e.g. workspace subcommand, edit layer, or 'pr' for sync)")
+    parser.add_argument("target_name", nargs="?", help="Target workspace, edit item, or branch name")
+    parser.add_argument("--no-mirror", action="store_true", help="Skip pushing main -> origin/main mirror on 'rig sync'")
     parser.add_argument("--include", action="append", help="Filter subsystems: zsh, starship, git, gemini, skills, plugins, dotfiles")
     parser.add_argument("--exclude", action="append", help="Exclude specific subsystems")
     parser.add_argument("--pull", action="store_true", help="Run git pull before applying")
@@ -1603,9 +1708,69 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+SYNC_HELP = """\
+Usage:
+  rig sync [--no-mirror] [--what-if]
+  rig sync pr <branch> [--what-if]
+
+Keep your local rig checkout linearly synced with the single upstream source of truth
+(Kamil-Suhak/rig), using your work fork ('origin') only as a push/PR staging mirror.
+
+Remote detection:
+  - If an 'upstream' remote exists (work laptop): pulls from 'upstream/main', mirrors to 'origin/main'.
+  - Otherwise (personal machine): pulls from 'origin/main'.
+
+What 'rig sync' runs (and when):
+  1. Checks 'git status --porcelain' — aborts if working tree is dirty.
+  2. If not on 'main': runs 'git checkout main'.
+  3. Runs 'git fetch <source>/main'.
+  4. Checks local commits ahead of <source>/main ('git rev-list --count <source>/main..HEAD'):
+       - 0 commits ahead  -> 'git merge --ff-only <source>/main'  (clean fast-forward)
+       - >=1 commit ahead -> 'git rebase <source>/main'           (linear replay, never merge commits)
+  5. If 'upstream' exists and '--no-mirror' is NOT set:
+       - Runs 'git push origin main' so your work fork mirrors upstream/main.
+
+Options:
+  --no-mirror    Skip step 5 (do not push main to origin/main)
+  --what-if      Print the exact git commands without executing them
+  -h, --help     Show this help (use 'rig sync pr --help' for PR workflow)
+"""
+
+SYNC_PR_HELP = """\
+Usage:
+  rig sync pr <branch> [--what-if]
+
+Package local commits on your work laptop into a clean branch on your work fork ('origin')
+ready to PR back into upstream ('Kamil-Suhak/rig:main').
+
+What 'rig sync pr <branch>' runs (and when):
+  1. Checks 'git status --porcelain' — aborts if working tree is dirty.
+  2. If not already on '<branch>':
+       - Branch exists -> 'git checkout <branch>'
+       - New branch    -> 'git checkout -b <branch>' (carries your current commits)
+  3. Runs 'git fetch <source>/main' ('upstream' on work laptop, else 'origin').
+  4. Runs 'git rebase <source>/main' so the PR has a clean linear history on top of latest main.
+  5. Runs 'git push -u origin <branch> --force-with-lease'.
+  6. Prints the ready-to-click GitHub cross-fork PR URL into upstream/main.
+
+After merging the PR on GitHub, run 'rig sync' to fast-forward 'main' cleanly.
+
+Options:
+  --what-if      Print the exact git commands without executing them
+  -h, --help     Show this help
+"""
+
+
 def main() -> int:
+    raw = normalize_cli_flags(sys.argv[1:])
+    if raw and raw[0].lower() == "sync" and any(tok in ("-h", "--help") for tok in raw[1:]):
+        if len(raw) >= 2 and raw[1].lower() == "pr":
+            print(SYNC_PR_HELP.rstrip())
+        else:
+            print(SYNC_HELP.rstrip())
+        return 0
     parser = build_parser()
-    args = parser.parse_args(normalize_cli_flags(sys.argv[1:]))
+    args = parser.parse_args(raw)
     return RigApp(args).run()
 
 

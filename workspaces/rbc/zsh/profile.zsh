@@ -1,6 +1,8 @@
 # RBC workspace Zsh profile overrides (inherits from work)
 
-export PATH="/mnt/c/Users/KamilSuhak/AppData/Local/Programs/Microsoft VS Code/bin:$PATH"
+export PATH="/mnt/c/Users/KamilSuhak/AppData/Local/Programs/Microsoft VS Code/bin:/mnt/c/Users/KamilSuhak/AppData/Local/Microsoft/WindowsApps/Microsoft.PowerShell_8wekyb3d8bbwe:$PATH"
+export BROWSER="wslview"
+
 
 # @cmd: optify-issues — List or interactively pick assigned OptifyRequirements project issues
 optify-issues() {
@@ -55,20 +57,58 @@ EOF
         esac
     done
 
-    local me raw_json
-    me="$(gh api user -q .login)" || return 1
-    raw_json="$(gh project item-list 11 --owner Dodge-MPTC --limit 200 --format json)" || return 1
+    local raw_json
+    raw_json="$(gh api graphql --paginate \
+        -f q='is:issue is:open org:Dodge-MPTC assignee:@me' \
+        -f query='
+query($q: String!, $endCursor: String) {
+  search(query: $q, type: ISSUE, first: 100, after: $endCursor) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      ... on Issue {
+        number
+        title
+        repository { nameWithOwner }
+        projectItems(first: 20) {
+          nodes {
+            project { number }
+            status: fieldValueByName(name: "Status") {
+              ... on ProjectV2ItemFieldSingleSelectValue { name }
+            }
+            backendStatus: fieldValueByName(name: "BackendStatus") {
+              ... on ProjectV2ItemFieldSingleSelectValue { name }
+            }
+          }
+        }
+      }
+    }
+  }
+}' | jq -s '{
+        items: [
+            .[].data.search.nodes[]?
+            | . as $issue
+            | ($issue.projectItems.nodes[]? | select(.project.number == 11)) as $item
+            | {
+                content: {
+                    type: "Issue",
+                    number: $issue.number,
+                    repository: $issue.repository.nameWithOwner
+                },
+                title: $issue.title,
+                status: ($item.status.name // null),
+                backendStatus: ($item.backendStatus.name // null)
+            }
+        ]
+    }')" || return 1
 
     local formatted
     formatted="$(printf '%s' "$raw_json" | jq -r \
-        --arg me "$me" \
         --argjson show_all "$show_all" \
         --arg status_f "$status_filter" \
         --arg backend_f "$backend_filter" '
         .items[]
         | select(
             .content.type == "Issue"
-            and ((.assignees // []) | index($me))
             and ($show_all == 1 or (.backendStatus // "") != "Ready")
             and ($status_f == "" or ((.status // "") | ascii_downcase | contains($status_f | ascii_downcase)))
             and ($backend_f == "" or ((.backendStatus // "Unset") | ascii_downcase | contains($backend_f | ascii_downcase)))

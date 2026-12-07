@@ -8,6 +8,17 @@ ALLOWED_TYPES = {
 }
 MAX_SUBJECT_LEN = 100
 
+AGENT_TRAILER_RE = re.compile(
+    r"^(?:co-authored-by|signed-off-by|authored-by)\s*:.*\b"
+    r"(?:copilot|claude|anthropic|gemini|cursor|codex|openai|devin|aider|windsurf|codeium|junie|tabnine|cody|amazon-q|swe-agent)\b",
+    re.IGNORECASE,
+)
+AGENT_ATTRIBUTION_RE = re.compile(
+    r"^(?:🤖\s*)?(?:generated\s+(?:with|by)|assisted\s+by|authored\s+with)\b.*\b"
+    r"(?:claude|copilot|gemini|cursor|codex|openai|chatgpt|gpt-\d|ai|agent|llm|aider|windsurf|codeium|devin)\b",
+    re.IGNORECASE,
+)
+
 def main():
     if len(sys.argv) < 2:
         print("[HOOK ERROR] Missing commit message file argument.", file=sys.stderr)
@@ -24,6 +35,16 @@ def main():
     if not lines:
         print("[HOOK ERROR] Commit message is empty.", file=sys.stderr)
         sys.exit(1)
+
+    # Reject AI/agent signatures or attribution trailers anywhere in the commit message
+    for line in lines:
+        if AGENT_TRAILER_RE.search(line) or AGENT_ATTRIBUTION_RE.search(line):
+            print(
+                f"\n[POLICY VIOLATION] Agent signatures/trailers are disallowed in commit messages!\n"
+                f"  Found: \"{line}\"\n",
+                file=sys.stderr
+            )
+            sys.exit(1)
 
     subject = lines[0]
 

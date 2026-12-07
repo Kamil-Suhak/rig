@@ -39,4 +39,5 @@ For deeper context during specific tasks, consult the modular references:
 | [Architecture & Design Patterns](references/architecture-and-patterns.md) | Designing new modules, refactoring, evaluating KISS/YAGNI trade-offs, and handling structural tension |
 | [Tech Stacks & Language Conventions](references/tech-stacks.md) | Language-specific idioms for TypeScript, .NET, Python, Flutter, Shell, and Rust |
 | [Collaboration & Workflow Style](references/collaboration-style.md) | Agent persona expectations, verification autonomy, and git commit practices |
+| [Machine & Environment Profile](references/machine-and-environment.md) | Hardware, Hyprland/Arch setup, `rig` paths, peripherals, and known workstation quirks |
 

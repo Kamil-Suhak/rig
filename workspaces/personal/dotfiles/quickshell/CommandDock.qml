@@ -39,6 +39,13 @@ Scope {
     property var agyUsage: null
     property bool agyUsageLoading: false
     property string agyUsageError: ""
+    property var trackedAgyWinAddrs: ({})
+    property string agyRcStatus: ""
+    property string agyRcInstance: ""
+    property bool agyRcLoading: false
+    property string agyUpdateText: ""
+    property bool agyUpdateAvailable: false
+    property bool agyUpdateLoading: false
     property var wsEntries: []
     property var noteEntries: []
     property var wpData: ({ current: "", paused: false, wallpapers: [] })
@@ -211,7 +218,9 @@ Scope {
         if (activeMode === "cb") cbProc.running = true
         else if (activeMode === "agy") {
             agyProc.running = true
-            refreshAgyUsage()
+            if (agyUsage === null) refreshAgyUsage()
+            if (agyUpdateText === "") refreshAgyUpdate()
+            refreshAgyRc()
         }
         else if (activeMode === "ws") wsProc.running = true
         else if (activeMode === "note") noteProc.running = true
@@ -324,10 +333,10 @@ Scope {
         briefProc.running = true
     }
 
-    function openDock(prefill, fromEdge) {
+    function openDock(prefill, fromEdge, triggerScreen) {
         leaveCloseTimer.stop()
         openedByEdge = !!fromEdge
-        targetScreen = fromEdge ? bottomScreen : focusedScreen
+        targetScreen = triggerScreen || (fromEdge ? bottomScreen : focusedScreen)
         noteSavedMsg = ""
         query = prefill || ""
         selectedIndex = 0
@@ -471,11 +480,127 @@ Scope {
         }
     }
 
+    function syncTrackedAgyWins() {
+        var wins = Hyprland.toplevels ? Hyprland.toplevels.values : []
+        var openSet = {}
+        var nextTracked = {}
+        var closedAgy = false
+        for (var i = 0; i < wins.length; i++) {
+            var w = wins[i]
+            if (!w) continue
+            var addr = String(w.address || "")
+            if (!addr) continue
+            openSet[addr] = true
+            var cls = String((w.lastIpcObject && w.lastIpcObject.class) || (w.wayland && w.wayland.appId) || "").toLowerCase()
+            var title = String(w.title || "").toLowerCase()
+            var isAgyGhostty = cls.indexOf("ghostty") !== -1 && (title.indexOf("agy") !== -1 || title.indexOf("antigravity") !== -1)
+            if (isAgyGhostty || trackedAgyWinAddrs[addr]) {
+                nextTracked[addr] = true
+            }
+        }
+        for (var prevAddr in trackedAgyWinAddrs) {
+            if (trackedAgyWinAddrs[prevAddr] && !openSet[prevAddr]) {
+                closedAgy = true
+                break
+            }
+        }
+        trackedAgyWinAddrs = nextTracked
+        if (closedAgy) refreshAgyUsage()
+    }
+
+    Connections {
+        target: Hyprland.toplevels
+        function onValuesChanged() { dockScope.syncTrackedAgyWins() }
+    }
+
+    Connections {
+        target: Hyprland
+        function onActiveToplevelChanged() {
+            var w = Hyprland.activeToplevel
+            if (!w || !w.address) return
+            var addr = String(w.address)
+            if (dockScope.trackedAgyWinAddrs[addr]) return
+            var cls = String((w.lastIpcObject && w.lastIpcObject.class) || (w.wayland && w.wayland.appId) || "").toLowerCase()
+            var title = String(w.title || "").toLowerCase()
+            if (cls.indexOf("ghostty") !== -1 && (title.indexOf("agy") !== -1 || title.indexOf("antigravity") !== -1)) {
+                var next = Object.assign({}, dockScope.trackedAgyWinAddrs)
+                next[addr] = true
+                dockScope.trackedAgyWinAddrs = next
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        syncTrackedAgyWins()
+        refreshAgyUsage()
+        refreshAgyUpdate()
+    }
+
+    function refreshAgyUpdate() {
+        if (agyUpdateProc.running) return
+        agyUpdateLoading = true
+        agyUpdateProc.running = true
+    }
+
+    Process {
+        id: agyUpdateProc
+        command: ["/home/kamils/.local/bin/agy-update", "-c"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                dockScope.agyUpdateLoading = false
+                var txt = (this.text || "").trim()
+                var mUpd = txt.match(/Update available:\s*(\S+)\s*->\s*(\S+)/i)
+                var mCur = txt.match(/already up to date\s*\(([^)]+)\)/i)
+                if (mUpd) {
+                    dockScope.agyUpdateAvailable = true
+                    dockScope.agyUpdateText = mUpd[1] + " → " + mUpd[2]
+                } else if (mCur) {
+                    dockScope.agyUpdateAvailable = false
+                    dockScope.agyUpdateText = "v" + mCur[1]
+                }
+            }
+        }
+    }
+
     function refreshAgyUsage() {
         if (agyUsageProc.running) return
         agyUsageLoading = true
         agyUsageError = ""
         agyUsageProc.running = true
+    }
+
+    function refreshAgyRc() {
+        if (agyRcProc.running) return
+        agyRcLoading = true
+        agyRcProc.running = true
+    }
+
+    function restartAgyRc() {
+        if (agyRcRestartProc.running) return
+        agyRcLoading = true
+        agyRcStatus = "restarting"
+        agyRcRestartProc.running = true
+    }
+
+    Process {
+        id: agyRcProc
+        command: ["/bin/sh", "-c", "agy remote-control status 2>&1 || true"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                dockScope.agyRcLoading = false
+                var txt = this.text || ""
+                var mStatus = txt.match(/Daemon status:\s*([^\r\n]+)/i)
+                var mInst = txt.match(/Instance name:\s*([^\s\r\n]+)/i)
+                dockScope.agyRcStatus = mStatus ? mStatus[1].trim().toLowerCase() : "unknown"
+                dockScope.agyRcInstance = mInst ? mInst[1].trim() : ""
+            }
+        }
+    }
+
+    Process {
+        id: agyRcRestartProc
+        command: ["/bin/sh", "-c", "agy remote-control stop >/dev/null 2>&1 || true; agy remote-control start >/dev/null 2>&1 || true"]
+        onExited: dockScope.refreshAgyRc()
     }
 
     Process {
@@ -648,6 +773,10 @@ Scope {
         property int lastExitCode: 0
         onExited: (code, status) => {
             lastExitCode = code
+            var cmdStr = (askProc.command || []).join(" ")
+            if (cmdStr.indexOf("ask-helper") !== -1 || (cmdStr.indexOf("grab-helper") !== -1 && cmdStr.indexOf(" ask ") !== -1)) {
+                dockScope.refreshAgyUsage()
+            }
         }
         stdout: StdioCollector {
             onStreamFinished: {
@@ -755,7 +884,7 @@ Scope {
                 if (!fl || ws.label.toLowerCase().indexOf(fl) !== -1) {
                     out.push({
                         label: ws.label,
-                        sublabel: "Enter: open · Alt+G: GH",
+                        sublabel: "Alt+G: GH",
                         glyph: "󰉋",
                         accent: Theme.amber,
                         wsName: ws.name
@@ -791,43 +920,18 @@ Scope {
         }
 
         if (activeMode === "wp") {
-            var curFolder = wpData.folder || "all"
-            var folders = wpData.folders || ["all"]
-            var curFav = !!wpData.currentFav
-            out.push({ label: "Next Wallpaper", sublabel: "Rotate (" + curFolder + ")", glyph: "󰒭", accent: Theme.cyan, wpAction: "next" })
-            out.push({
-                label: curFav ? "Unfavourite Current" : "Favourite Current",
-                sublabel: "Alt+F on any row · saves to favourites/",
-                glyph: curFav ? "󰓎" : "󰓒",
-                accent: curFav ? Theme.amber : Theme.mint,
-                wpAction: "favCurrent"
-            })
-            out.push({
-                label: "Theme Folder: " + curFolder,
-                sublabel: "Enter / Tab: cycle (" + folders.join(" · ") + ")",
-                glyph: "󰉋",
-                accent: Theme.violet,
-                wpAction: "cycleFolder"
-            })
-            out.push({
-                label: wpData.paused ? "Resume Auto-Rotation" : "Pause Auto-Rotation",
-                sublabel: wpData.paused ? "Paused (20m)" : "Active (20m)",
-                glyph: wpData.paused ? "󰐊" : "󰏤",
-                accent: Theme.amber,
-                wpAction: "toggle"
-            })
             var wps = wpData.wallpapers || []
             for (i = 0; i < wps.length; i++) {
                 var w = wps[i]
                 if (!fl || w.name.toLowerCase().indexOf(fl) !== -1) {
                     var isCur = wpData.current === w.path
                     var isFav = !!w.fav
-                    var sub = isFav && isCur ? "★ · Active" : (isFav ? "★" : (isCur ? "Active" : ""))
                     out.push({
                         label: w.name,
-                        sublabel: sub,
+                        sublabel: isFav ? "★" : "",
                         thumb: "file://" + w.path,
-                        glyph: "",
+                        isCurrent: isCur,
+                        isFav: isFav,
                         accent: isCur ? Theme.mint : (isFav ? Theme.amber : Theme.textMuted),
                         wpAction: "set",
                         wpPath: w.path
@@ -1048,9 +1152,13 @@ Scope {
             var rows = Math.ceil(Math.max(1, items.length) / tileColumns)
             return Math.min(340, 20 + rows * 102)
         }
+        if (activeMode === "wp") {
+            var wpRows = Math.ceil(Math.max(1, items.length) / 3)
+            return Math.min(420, 62 + wpRows * 112)
+        }
         if (items.length === 0) return 58
         var headerH = (activeMode === "agy" ? 68 : ((activeMode === "brief" || activeMode === "note") ? 36 : 0)) + 18
-        var rowH = (activeMode === "cb" || activeMode === "wp") ? 46 : 38
+        var rowH = activeMode === "cb" ? 46 : 38
         return Math.min(380, headerH + items.length * rowH)
     }
 
@@ -1176,6 +1284,27 @@ Scope {
         }
     }
 
+    function runWpAction(actionName, wpPath) {
+        if (actionName === "fav") {
+            if (wpPath) spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav", wpPath])
+            else spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav"])
+        } else if (actionName === "next") {
+            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "next"])
+        } else if (actionName === "toggle") {
+            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "toggle"])
+        } else if (actionName === "setFolder" && wpPath) {
+            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", wpPath])
+        } else if (actionName === "cycleFolder") {
+            var fList = wpData.folders || ["all"]
+            var curF = wpData.folder || "all"
+            var nextF = fList[(fList.indexOf(curF) + 1) % fList.length]
+            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", nextF])
+        } else if (actionName === "set" && wpPath) {
+            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "set", wpPath])
+        }
+        wpReloadTimer.restart()
+    }
+
     function activateItem(actionName) {
         if (activeMode === "ask") { runAsk(); return }
         if (activeMode === "shell") { runShellCmd(); return }
@@ -1230,12 +1359,17 @@ Scope {
             var addr = String(it.toplevel.address || "")
             if (addr && addr.indexOf("0x") !== 0) addr = "0x" + addr
             if (actionName === "delete") {
-                if (addr) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + addr + "' })")
+                if (addr) {
+                    if (Hyprland.usingLua) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + addr + "' })")
+                    else Hyprland.dispatch("closewindow address:" + addr)
+                }
                 return
             }
             closeDock()
-            if (addr) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + addr + "' })")
-            else if (it.toplevel.wayland) it.toplevel.wayland.activate()
+            if (addr) {
+                if (Hyprland.usingLua) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + addr + "' })")
+                else Hyprland.dispatch("focuswindow address:" + addr)
+            } else if (it.toplevel.wayland) it.toplevel.wayland.activate()
             return
         }
 
@@ -1290,22 +1424,10 @@ Scope {
 
         if (activeMode === "wp") {
             if (actionName === "fav") {
-                if (it.wpPath) spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav", it.wpPath])
-                else spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav"])
-                wpReloadTimer.restart()
+                runWpAction("fav", it.wpPath)
                 return
             }
-            if (it.wpAction === "next") spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "next"])
-            else if (it.wpAction === "favCurrent") spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav"])
-            else if (it.wpAction === "toggle") spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "toggle"])
-            else if (it.wpAction === "cycleFolder") {
-                var fList = wpData.folders || ["all"]
-                var curF = wpData.folder || "all"
-                var nextF = fList[(fList.indexOf(curF) + 1) % fList.length]
-                spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", nextF])
-            }
-            else if (it.wpAction === "set" && it.wpPath) spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "set", it.wpPath])
-            wpReloadTimer.restart()
+            if (it.wpAction === "set" && it.wpPath) runWpAction("set", it.wpPath)
             return
         }
 
@@ -1355,29 +1477,33 @@ Scope {
         onTriggered: wpProc.running = true
     }
 
-    // Bottom edge trigger strip on bottom-most monitor (eDP-1)
-    PanelWindow {
-        id: edgeTrigger
-        screen: dockScope.bottomScreen
-        visible: !dockScope.open
-        anchors { bottom: true; left: true; right: true }
-        margins { left: 80; right: 80 }
-        implicitHeight: 4
-        exclusionMode: ExclusionMode.Ignore
-        aboveWindows: true
-        color: "transparent"
+    // Bottom edge trigger strip on every monitor
+    Variants {
+        model: Quickshell.screens
 
-        Timer {
-            id: triggerDwell
-            interval: 55
-            onTriggered: dockScope.openDock("", true)
-        }
+        PanelWindow {
+            required property var modelData
+            screen: modelData
+            visible: !dockScope.open
+            anchors { bottom: true; left: true; right: true }
+            margins { left: 80; right: 80 }
+            implicitHeight: 4
+            exclusionMode: ExclusionMode.Ignore
+            aboveWindows: true
+            color: "transparent"
 
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            onEntered: triggerDwell.start()
-            onExited: triggerDwell.stop()
+            Timer {
+                id: triggerDwell
+                interval: 55
+                onTriggered: dockScope.openDock("", true, modelData)
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onEntered: triggerDwell.start()
+                onExited: triggerDwell.stop()
+            }
         }
     }
 

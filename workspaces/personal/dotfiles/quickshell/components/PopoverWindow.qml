@@ -14,7 +14,7 @@ PanelWindow {
     default property alias content: innerContainer.data
     signal dismissed()
 
-    visible: open
+    visible: open || card.opacity > 0.01
     screen: Hyprland.focusedMonitor
         ? Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor.name) || Quickshell.screens[0]
         : Quickshell.screens[0]
@@ -28,7 +28,7 @@ PanelWindow {
     margins.top: 44
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
-    focusable: true
+    focusable: open
     color: "transparent"
 
     // Click anywhere outside card to dismiss (never assign root.open = false; emit dismissed() instead)

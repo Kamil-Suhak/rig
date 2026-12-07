@@ -216,14 +216,6 @@ Scope {
                         }
                     }
                 }
-
-                Text {
-                    text: "Enter: copy · Esc: close"
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
-                    color: Theme.textMuted
-                    Layout.alignment: Qt.AlignRight
-                }
             }
         }
     }

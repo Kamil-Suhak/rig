@@ -37,14 +37,17 @@ Scope {
         return 680
     }
 
+    readonly property bool showFooter: mode === "dmenu" && (dmenuTabs.length > 1 || dmenuMessage !== "")
+
     readonly property int cardHeight: {
-        if (mode !== "dmenu") return 460
-        if (dmenuPreset === "input") return 118
-        if (dmenuPreset === "row") return 182
-        if (dmenuPreset === "tiles") return Math.min(480, 128 + Math.ceil(Math.max(1, filteredItems.length) / tileColumns) * 106)
-        if (dmenuPreset === "compact") return Math.min(420, 140 + Math.max(1, filteredItems.length) * 40)
-        if (dmenuPreset === "wide") return Math.min(540, 140 + Math.max(1, filteredItems.length) * 40)
-        return Math.min(480, 140 + Math.max(1, filteredItems.length) * 40)
+        var f = showFooter ? 28 : 0
+        if (mode !== "dmenu") return 432
+        if (dmenuPreset === "input") return 92 + f
+        if (dmenuPreset === "row") return 154 + f
+        if (dmenuPreset === "tiles") return Math.min(480, 102 + f + Math.ceil(Math.max(1, filteredItems.length) / tileColumns) * 106)
+        if (dmenuPreset === "compact") return Math.min(420, 114 + f + Math.max(1, filteredItems.length) * 40)
+        if (dmenuPreset === "wide") return Math.min(540, 114 + f + Math.max(1, filteredItems.length) * 40)
+        return Math.min(480, 114 + f + Math.max(1, filteredItems.length) * 40)
     }
 
     IpcHandler {
@@ -202,7 +205,7 @@ Scope {
 
     PanelWindow {
         id: win
-        visible: launcherScope.open
+        visible: launcherScope.open || launcherCard.opacity > 0.01
         screen: Hyprland.focusedMonitor
             ? Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor.name) || Quickshell.screens[0]
             : Quickshell.screens[0]
@@ -210,7 +213,7 @@ Scope {
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         aboveWindows: true
-        focusable: true
+        focusable: launcherScope.open
         color: "transparent"
 
         MouseArea {
@@ -219,14 +222,18 @@ Scope {
         }
 
         GlassSurface {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
-            anchors.topMargin: 140
+            id: launcherCard
+            anchors.centerIn: parent
             width: launcherScope.cardWidth
             height: launcherScope.cardHeight
             clip: true
             auroraBorder: true
             radius: Theme.radiusIsland
+
+            opacity: launcherScope.open ? 1.0 : 0.0
+            scale: launcherScope.open ? 1.0 : 0.96
+            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
             MouseArea {
                 anchors.fill: parent
@@ -236,9 +243,9 @@ Scope {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 16
-                spacing: launcherScope.isRow ? 8 : 12
+                spacing: launcherScope.isRow ? 0 : 12
 
-                // Search bar (visually collapsed in row preset, kept active for keyboard nav)
+                // Search bar (visually collapsed in row preset, kept visible/focused for keyboard nav)
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: launcherScope.isRow ? 0 : 42
@@ -487,6 +494,7 @@ Scope {
 
                 // Footer: Tabs + hint
                 RowLayout {
+                    visible: launcherScope.showFooter
                     Layout.fillWidth: true
                     spacing: 8
 
@@ -522,18 +530,11 @@ Scope {
                     }
 
                     Text {
+                        visible: launcherScope.showFooter
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
-                        text: launcherScope.mode === "dmenu" && launcherScope.dmenuMessage !== ""
-                            ? launcherScope.dmenuMessage
-                            : (launcherScope.isTiles
-                                ? "Arrows: navigate · Enter: open · Esc: close"
-                                : ((launcherScope.mode === "dmenu" && launcherScope.dmenuPreset === "compact")
-                                    ? "Enter · Esc"
-                                    : ((launcherScope.mode === "dmenu" && launcherScope.dmenuTabs.length > 1)
-                                        ? "Tab: switch · Enter: open · Esc: close"
-                                        : "Enter: open · Esc: close")))
+                        text: launcherScope.mode === "dmenu" ? launcherScope.dmenuMessage : ""
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         color: Theme.textMuted

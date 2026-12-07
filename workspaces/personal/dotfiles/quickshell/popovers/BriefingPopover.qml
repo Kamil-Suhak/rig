@@ -64,7 +64,7 @@ PanelWindow {
         activeSource = order[(idx + dir + order.length) % order.length]
     }
 
-    visible: open
+    visible: open || briefCard.opacity > 0.01
     screen: Hyprland.focusedMonitor
         ? Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor.name) || Quickshell.screens[0]
         : Quickshell.screens[0]
@@ -72,8 +72,8 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
-    focusable: true
-    color: "transparent"
+    focusable: open
+    color: "#78090d12"
 
     MouseArea {
         anchors.fill: parent
@@ -81,14 +81,18 @@ PanelWindow {
     }
 
     GlassSurface {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: 110
-        width: 640
-        height: 520
+        id: briefCard
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 120, 840)
+        height: Math.min(parent.height - 120, 620)
         clip: true
         auroraBorder: true
         radius: Theme.radiusIsland
+
+        opacity: root.open ? 1.0 : 0.0
+        scale: root.open ? 1.0 : 0.96
+        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
         MouseArea {
             anchors.fill: parent

@@ -10,7 +10,7 @@ Scope {
 
     Timer {
         id: cooldownTimer
-        interval: 600
+        interval: 800
         onTriggered: cornerScope.cooldown = false
     }
 
@@ -24,15 +24,15 @@ Scope {
             PanelWindow {
                 screen: modelData
                 anchors { top: true; left: true }
-                implicitWidth: 6
-                implicitHeight: 6
+                implicitWidth: 8
+                implicitHeight: 8
                 exclusionMode: ExclusionMode.Ignore
                 aboveWindows: true
                 color: "transparent"
 
                 Timer {
                     id: tlDwell
-                    interval: 80
+                    interval: 130
                     onTriggered: {
                         if (!cornerScope.cooldown) {
                             cornerScope.cooldown = true

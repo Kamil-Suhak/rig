@@ -8,6 +8,7 @@ MathScratchpad 1.0 MathScratchpad.qml
 LockScreen 1.0 LockScreen.qml
 PolkitOverlay 1.0 PolkitOverlay.qml
 Overview 1.0 Overview.qml
+AltTabSwitcher 1.0 AltTabSwitcher.qml
 KeybindsOverlay 1.0 KeybindsOverlay.qml
 HotCorners 1.0 HotCorners.qml
 

@@ -52,7 +52,7 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignRight
-            text: dock.briefLoading ? "Refreshing..." : "Tab: source · Enter: open"
+            text: dock.briefLoading ? "Refreshing..." : ""
             font.family: Theme.fontFamily
             font.pixelSize: 11
             color: Theme.textMuted
@@ -117,24 +117,207 @@ ColumnLayout {
             }
         }
 
-        Text {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignRight
-            text: "Tab: switch · Enter: open · Alt+D: delete"
-            font.family: Theme.fontFamily
-            font.pixelSize: 11
-            color: Theme.textMuted
+        // Subtle agy-update -c version check (click to update if available, or re-check)
+        Rectangle {
+            visible: dock.agyUpdateLoading || dock.agyUpdateText !== ""
+            implicitWidth: updLbl.implicitWidth + 12
+            implicitHeight: 24
+            radius: Theme.radiusPill
+            color: updMouse.containsMouse
+                ? Theme.bgHover
+                : (dock.agyUpdateAvailable ? Qt.rgba(0.20, 0.80, 1.0, 0.12) : "transparent")
+
+            Text {
+                id: updLbl
+                anchors.centerIn: parent
+                text: dock.agyUpdateLoading && dock.agyUpdateText === ""
+                    ? "v..."
+                    : (dock.agyUpdateAvailable ? ("↑ " + dock.agyUpdateText) : dock.agyUpdateText)
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                color: dock.agyUpdateAvailable ? Theme.cyan : Theme.textMuted
+            }
+
+            MouseArea {
+                id: updMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    if (dock.agyUpdateAvailable) {
+                        dock.spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "/home/kamils/.local/bin/agy-update; printf '\\n[Press Enter to close] '; read -r _"])
+                        dock.closeDock()
+                    } else {
+                        dock.refreshAgyUpdate()
+                    }
+                }
+            }
+        }
+
+        // Remote-control daemon status pill (click to restart)
+        Rectangle {
+            id: rcPill
+            readonly property string st: dock.agyRcStatus || ""
+            readonly property color dotColor: st === "active"
+                ? Theme.mint
+                : (st === "activating" || st === "restarting" || dock.agyRcLoading ? Theme.amber : Theme.coral)
+
+            implicitWidth: rcRow.implicitWidth + 14
+            implicitHeight: 24
+            radius: Theme.radiusPill
+            color: rcMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+
+            RowLayout {
+                id: rcRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                Rectangle {
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: rcPill.dotColor
+                }
+
+                Text {
+                    text: dock.agyRcLoading && rcPill.st === ""
+                        ? "rc: ..."
+                        : ("rc: " + (rcPill.st || "unknown"))
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.textPrimary
+                }
+            }
+
+            MouseArea {
+                id: rcMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: dock.restartAgyRc()
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+    }
+
+    // /wp header controls (folders + quick actions)
+    RowLayout {
+        visible: dock.activeMode === "wp"
+        Layout.fillWidth: true
+        spacing: 6
+
+        Repeater {
+            model: dock.wpData.folders || ["all"]
+            delegate: Rectangle {
+                required property var modelData
+                readonly property bool active: (dock.wpData.folder || "all") === modelData
+                implicitWidth: wpFldLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: active ? Theme.violet : Theme.bgElevated
+                Text {
+                    id: wpFldLbl
+                    anchors.centerIn: parent
+                    text: modelData
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.bold: active
+                    color: active ? "#0e141b" : Theme.textMuted
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.runWpAction("setFolder", modelData)
+                }
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        Rectangle {
+            implicitWidth: wpNextLbl.implicitWidth + 14
+            implicitHeight: 24
+            radius: Theme.radiusPill
+            color: wpNextMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+            Text {
+                id: wpNextLbl
+                anchors.centerIn: parent
+                text: "󰒭 Next"
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                color: Theme.cyan
+            }
+            MouseArea {
+                id: wpNextMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: dock.runWpAction("next", "")
+            }
+        }
+
+        Rectangle {
+            implicitWidth: wpFavLbl.implicitWidth + 14
+            implicitHeight: 24
+            radius: Theme.radiusPill
+            color: wpFavMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+            Text {
+                id: wpFavLbl
+                anchors.centerIn: parent
+                text: dock.wpData.currentFav ? "󰓎" : "󰓒"
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                color: dock.wpData.currentFav ? Theme.amber : Theme.textMuted
+            }
+            MouseArea {
+                id: wpFavMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: dock.runWpAction("fav", "")
+            }
+        }
+
+        Rectangle {
+            implicitWidth: wpPauseLbl.implicitWidth + 14
+            implicitHeight: 24
+            radius: Theme.radiusPill
+            color: wpPauseMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+            Text {
+                id: wpPauseLbl
+                anchors.centerIn: parent
+                text: dock.wpData.paused ? "󰐊" : "󰏤"
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                color: dock.wpData.paused ? Theme.amber : Theme.mint
+            }
+            MouseArea {
+                id: wpPauseMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: dock.runWpAction("toggle", "")
+            }
         }
     }
 
-    // /agy quota usage strip (async, non-blocking)
+    // /agy quota usage strip (async, non-blocking; click to refresh)
     Rectangle {
         id: agyQuotaStrip
         visible: dock.activeMode === "agy"
         Layout.fillWidth: true
         implicitHeight: 28
         radius: 6
-        color: Theme.bgElevated
+        color: agyQuotaMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+
+        MouseArea {
+            id: agyQuotaMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: dock.refreshAgyUsage()
+        }
 
         readonly property var u: dock.agyUsage
         readonly property int weeklyPct: u && u.weeklyPct !== null ? u.weeklyPct : 100
@@ -283,7 +466,7 @@ ColumnLayout {
         visible: dock.activeMode === "note"
         Layout.fillWidth: true
         Text {
-            text: "Type to filter raw/ notes · Ctrl+Enter to append text to raw/inbox.md"
+            text: "Ctrl+Enter: save to inbox.md"
             font.family: Theme.fontFamily
             font.pixelSize: 11
             color: Theme.textMuted
@@ -301,9 +484,92 @@ ColumnLayout {
         Layout.margins: 6
     }
 
+    // /wp thumbnail grid
+    GridView {
+        id: wpGrid
+        visible: dock.activeMode === "wp" && dock.items.length > 0
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        cellWidth: Math.floor(width / 3)
+        cellHeight: 112
+        model: dock.activeMode === "wp" ? dock.items : []
+        currentIndex: dock.selectedIndex
+        onCurrentIndexChanged: positionViewAtIndex(currentIndex, GridView.Contain)
+
+        delegate: Item {
+            required property var modelData
+            required property int index
+            width: wpGrid.cellWidth
+            height: wpGrid.cellHeight
+            readonly property bool isSel: index === dock.selectedIndex
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 4
+                radius: 8
+                clip: true
+                color: Theme.bgElevated
+                border.width: isSel || modelData.isCurrent ? 2 : 1
+                border.color: isSel ? Theme.cyan : (modelData.isCurrent ? Theme.mint : Qt.rgba(1, 1, 1, 0.08))
+
+                Image {
+                    anchors.fill: parent
+                    source: modelData.thumb || ""
+                    sourceSize: Qt.size(320, 180)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 24
+                    color: Qt.rgba(0.04, 0.06, 0.09, 0.78)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        spacing: 4
+                        Text {
+                            text: modelData.label || ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            visible: !!modelData.isFav
+                            text: "★"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            color: Theme.amber
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: dock.selectedIndex = index
+                    onClicked: (mouse) => {
+                        dock.selectedIndex = index
+                        if (mouse.button === Qt.RightButton) dock.runWpAction("fav", modelData.wpPath)
+                        else dock.runWpAction("set", modelData.wpPath)
+                    }
+                }
+            }
+        }
+    }
+
     ListView {
         id: dockList
-        visible: dock.items.length > 0
+        visible: dock.activeMode !== "wp" && dock.items.length > 0
         Layout.fillWidth: true
         Layout.maximumWidth: parent.width
         Layout.fillHeight: true

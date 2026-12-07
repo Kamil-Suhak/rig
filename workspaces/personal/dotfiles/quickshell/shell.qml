@@ -28,6 +28,7 @@ ShellRoot {
     LockScreen { id: lockScreen }
     PolkitOverlay {}
     Overview { id: overview }
+    AltTabSwitcher {}
     KeybindsOverlay {}
     HotCorners {
         onTopLeftTriggered: { overview.open = !overview.open }

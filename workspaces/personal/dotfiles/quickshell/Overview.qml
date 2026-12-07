@@ -46,7 +46,7 @@ Scope {
     }
 
     PanelWindow {
-        visible: ovScope.open
+        visible: ovScope.open || ovContainer.opacity > 0.01
         screen: Hyprland.focusedMonitor
             ? Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor.name) || Quickshell.screens[0]
             : Quickshell.screens[0]
@@ -54,7 +54,7 @@ Scope {
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         aboveWindows: true
-        focusable: true
+        focusable: ovScope.open
         color: "#a8090d12"
 
         Item {
@@ -70,9 +70,15 @@ Scope {
         }
 
         ColumnLayout {
+            id: ovContainer
             anchors.centerIn: parent
             width: Math.min(parent.width - 80, 1180)
             spacing: 16
+
+            opacity: ovScope.open ? 1.0 : 0.0
+            scale: ovScope.open ? 1.0 : 0.96
+            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -85,7 +91,7 @@ Scope {
                     Layout.fillWidth: true
                 }
                 Text {
-                    text: ovScope.workspacesList.length + " active · Click to switch · Esc to close"
+                    text: ovScope.workspacesList.length + " active"
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.textMuted
@@ -172,21 +178,54 @@ Scope {
                                 }
                             }
 
-                            Text {
+                            RowLayout {
                                 visible: modelData.windows.length > 0
-                                text: {
-                                    var titles = []
-                                    for (var k = 0; k < Math.min(2, modelData.windows.length); k++) {
-                                        titles.push(modelData.windows[k].title || "Window")
-                                    }
-                                    if (modelData.windows.length > 2) titles.push("+" + (modelData.windows.length - 2) + " more")
-                                    return titles.join(" · ")
-                                }
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 11
-                                color: modelData.active ? Theme.textPrimary : Theme.textMuted
-                                elide: Text.ElideRight
                                 Layout.fillWidth: true
+                                spacing: 4
+
+                                Repeater {
+                                    model: modelData.windows.slice(0, 3)
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        implicitHeight: 22
+                                        radius: 6
+                                        color: winChipMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+
+                                        Text {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 6
+                                            anchors.rightMargin: 6
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: (modelData && modelData.title) ? modelData.title : "Window"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 10
+                                            color: winChipMouse.containsMouse ? Theme.textPrimary : Theme.textMuted
+                                            elide: Text.ElideRight
+                                        }
+
+                                        MouseArea {
+                                            id: winChipMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: (mouse) => {
+                                                mouse.accepted = true
+                                                var addr = modelData && modelData.address ? String(modelData.address) : ""
+                                                if (!addr) return
+                                                if (mouse.button === Qt.MiddleButton) {
+                                                    if (Hyprland.usingLua) Hyprland.dispatch("hl.dsp.window.close({ window = 'address:" + addr + "' })")
+                                                    else Hyprland.dispatch("closewindow address:" + addr)
+                                                } else {
+                                                    if (Hyprland.usingLua) Hyprland.dispatch("hl.dsp.focus({ window = 'address:" + addr + "' })")
+                                                    else Hyprland.dispatch("focuswindow address:" + addr)
+                                                    ovScope.open = false
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -198,7 +237,8 @@ Scope {
                             onClicked: (mouse) => {
                                 mouse.accepted = true
                                 var wsId = modelData.id
-                                Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsId + " })")
+                                if (Hyprland.usingLua) Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsId + " })")
+                                else Hyprland.dispatch("workspace " + wsId)
                                 ovScope.open = false
                             }
                         }

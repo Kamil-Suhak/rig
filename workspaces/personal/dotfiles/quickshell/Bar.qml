@@ -746,7 +746,7 @@ Scope {
                             onWheel: (wheel) => {
                                 if (parent.sink && parent.sink.audio) {
                                     var step = wheel.angleDelta.y > 0 ? 0.05 : -0.05
-                                    parent.sink.audio.volume = Math.max(0, Math.min(1.5, parent.sink.audio.volume + step))
+                                    parent.sink.audio.volume = Math.max(0, Math.min(1.0, parent.sink.audio.volume + step))
                                 }
                             }
                         }

@@ -140,7 +140,7 @@ ColumnLayout {
             spacing: 6
 
             Text {
-                text: dock.grabCopiedColor !== "" ? ("Copied " + dock.grabCopiedColor) : "Sampled palette (click to copy):"
+                text: dock.grabCopiedColor !== "" ? ("Copied " + dock.grabCopiedColor) : "Palette"
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 color: dock.grabCopiedColor !== "" ? Theme.mint : Theme.textMuted

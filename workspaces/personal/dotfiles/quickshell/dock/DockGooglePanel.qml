@@ -56,7 +56,7 @@ ColumnLayout {
             text: {
                 if (dock.ggStatusMsg !== "") return dock.ggStatusMsg
                 if (dock.ggLoading) return "Loading..."
-                return dock.ggTabIdx === 0 ? "Tab: Drive · Enter: read" : "Tab: Gmail · Enter: download & copy path"
+                return ""
             }
             font.family: Theme.fontFamily
             font.pixelSize: 11

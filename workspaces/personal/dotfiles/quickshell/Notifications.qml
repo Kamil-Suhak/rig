@@ -51,7 +51,11 @@ Scope {
             }
 
             historyModel.insert(0, entry)
-            while (historyModel.count > 30) historyModel.remove(historyModel.count - 1)
+            while (historyModel.count > 30) {
+                var evicted = historyModel.get(historyModel.count - 1)
+                if (evicted) delete activeNotifs[evicted.nid]
+                historyModel.remove(historyModel.count - 1)
+            }
 
             if (!notifScope.dnd || isCrit) {
                 toastModel.insert(0, entry)
@@ -122,9 +126,18 @@ Scope {
                     auroraBorder: critical
                     radius: Theme.radiusIsland
 
+                    opacity: 0.0
+                    scale: 0.96
+                    Component.onCompleted: {
+                        opacity = 1.0
+                        scale = 1.0
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
                     Timer {
-                        interval: critical ? 0 : 5000
-                        running: !critical
+                        interval: critical ? 12000 : 5000
+                        running: true
                         repeat: false
                         onTriggered: notifScope.removeToastById(nid)
                     }

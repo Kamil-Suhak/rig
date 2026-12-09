@@ -270,10 +270,11 @@ if [ -n "${ZSH_VERSION:-}" ]; then
         if [ -z "${PTY_RING_SOCK:-}" ] && [ -z "${RIG_NO_PTY_RING_EXEC:-}" ] && \
            { [ -n "${WSL_DISTRO_NAME:-}" ] || [ -n "${WSL_INTEROP:-}" ]; } && \
            command -v pty-ring >/dev/null 2>&1; then
+            _rig_zsh_bin="$(command -v zsh)"
             if [[ -o login ]]; then
-                exec pty-ring /usr/bin/zsh -l
+                exec pty-ring "$_rig_zsh_bin" -l
             else
-                exec pty-ring /usr/bin/zsh
+                exec pty-ring "$_rig_zsh_bin"
             fi
         fi
         HIST_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/zsh"
@@ -339,6 +340,9 @@ if [ -n "${ZSH_VERSION:-}" ]; then
                 printf '\e]133;D;%s\a\e]133;A\a' "$?"
             }
             _rig_pty_ring_preexec_osc133() {
+                local command_hex
+                command_hex="$(printf '%s' "$1" | od -An -v -tx1 | tr -d '[:space:]')"
+                printf '\e]777;pty-ring-cmd;%s\a' "$command_hex"
                 printf '\e]133;C\a'
             }
             if [ -n "${precmd_functions+x}" ]; then

@@ -15,6 +15,9 @@ configs/plugins/*/.git
 __pycache__/
 *.py[cod]
 
+# Local Rust build artifacts
+tools/pty-ring/target/
+
 workspaces/personal/dotfiles/micro/buffers/
 workspaces/personal/dotfiles/micro/backups/
 clipboard_history.json

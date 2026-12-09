@@ -147,6 +147,38 @@ class TestSyntaxAndMetadata(unittest.TestCase):
             res = subprocess.run([bash, "-n", str(sf)], capture_output=True, text=True, encoding="utf-8", errors="replace")
             self.assertEqual(res.returncode, 0, f"bash -n failed for {sf}:\n{res.stderr}")
 
+    def test_pty_ring_preexec_emits_hex_encoded_command(self) -> None:
+        zsh = shutil.which("zsh")
+        if not zsh:
+            self.skipTest("zsh is required for pty-ring integration test")
+
+        command = "printf 'héllo $HOME; done' && true"
+        expected = f"\x1b]777;pty-ring-cmd;{command.encode().hex()}\x07\x1b]133;C\x07"
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {
+                **os.environ,
+                "PTY_RING_SOCK": str(Path(tmp) / "pty-ring.sock"),
+                "RIG_NO_PTY_RING_EXEC": "1",
+                "RIG_STATE_HOME": str(Path(tmp) / "state"),
+                "RIG_TEST_COMMAND": command,
+            }
+            result = subprocess.run(
+                [
+                    zsh,
+                    "-fic",
+                    'source "$PWD/configs/zsh/init.zsh"; _rig_pty_ring_preexec_osc133 "$RIG_TEST_COMMAND"',
+                ],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(expected, result.stdout)
+
     def test_all_public_shell_functions_have_cmd_headers(self) -> None:
         zsh_files = [
             *sorted((REPO_ROOT / "configs" / "zsh").glob("*.zsh")),

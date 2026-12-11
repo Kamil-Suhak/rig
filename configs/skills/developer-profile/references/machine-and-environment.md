@@ -19,7 +19,7 @@ Factual baseline of the developer's daily-driver Linux workstation so assistant 
 ## OS, Desktop & Tooling Stack
 - **Distro & Packages:** EndeavourOS (Arch Linux), `pacman` + `yay`, plus `aur-safe` (`~/.local/bin/aur-safe`) for pre-build `gemini-decision-1` AUR `PKGBUILD` audits.
 - **Compositor & Shell:** Hyprland (Lua config at `~/.config/hypr/hyprland.lua` + `keybinds.lua`, launched via `greetd` / `start-hyprland`), `zsh` + Starship, `ghostty` + `pty-ring`, `micro` (`EDITOR`/`VISUAL`).
-- **Desktop Services:** Waybar, Rofi (`rofi-wayland`) / Quickshell, `mako`, `hyprpaper`, `hypridle`, `hyprlock`, `swayosd`.
+- **Desktop Services:** Quickshell (Bar, Popovers, CommandDock, Notifications, OSD, LockScreen, Greeter via `cage` + `greetd`), `hyprpaper`, `hypridle`.
 - **Audio & Portals:** PipeWire + WirePlumber (`pipewire-pulse`), `xdg-desktop-portal-hyprland` + `xdg-desktop-portal-gtk`.
 - **Dotfiles & Knowledge Base:**
   - Repo source of truth: `~/code/projects/rig` (`personal` workspace, synced via `rig apply`).

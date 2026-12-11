@@ -518,13 +518,6 @@
       "workspaces": ["personal"]
     },
     {
-      "id": "NetworkManagerDmenu",
-      "arch": "networkmanager-dmenu",
-      "name": "networkmanager-dmenu",
-      "category": "Utilities",
-      "workspaces": ["personal"]
-    },
-    {
       "id": "Yazi",
       "arch": "yazi",
       "name": "Yazi File Manager",
@@ -578,14 +571,6 @@
       "name": "bluetui",
       "category": "Utilities",
       "workspaces": ["personal"]
-    },
-    {
-      "id": "Waycal",
-      "arch": "waycal",
-      "name": "waycal",
-      "category": "Desktop",
-      "workspaces": ["personal"],
-      "gui": true
     },
     {
       "id": "NwgLook",

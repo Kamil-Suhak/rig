@@ -229,37 +229,10 @@ cmd_status() {
   printf '{"text":"%s","tooltip":"%s","class":"%s"}\n' "$text" "$tooltip" "$cls"
 }
 
-cmd_menu() {
-  local font_size="${1:-15}"
-  local choice confirm
-  choice=$(printf "󰑐  Auto\n󰌪  Low\n󰗑  High\n󰒍  Server" | \
-    "$HOME/.config/hypr/scripts/rofi-toggle.sh" -dmenu -theme "$HOME/.config/rofi/dropdown.rasi" -i -p "Power: " -l 4 \
-      -theme-str "window { width: 220px; } * { font: \"JetBrainsMono Nerd Font ${font_size}\"; }") || exit 0
-
-  case "$choice" in
-    *"Auto")   set_mode "auto" ;;
-    *"Low")    set_mode "low" ;;
-    *"High")   set_mode "high" ;;
-    *"Server")
-      confirm=$(printf "Yes\nNo" | \
-        rofi -dmenu -theme "$HOME/.config/rofi/dropdown.rasi" -i -p "Server mode? " -l 2 \
-          -mesg "Sleep blocked, Wi-Fi power-save off, DPMS off." \
-          -theme-str "window { width: 380px; } * { font: \"JetBrainsMono Nerd Font ${font_size}\"; }") || exit 0
-      [[ "$confirm" == "Yes" ]] || exit 0
-      set_mode "server"
-      # Debounce so key-release doesn't immediately wake DPMS
-      (sleep 0.7 && hyprctl dispatch dpms off >/dev/null 2>&1 || true) &
-      return 0
-      ;;
-    *) exit 0 ;;
-  esac
-}
-
 case "${1:-status}" in
   status)         cmd_status 0 ;;
   status-icon)    cmd_status icon ;;
   status-compact) cmd_status 1 ;;
-  reconcile)      reconcile; pkill -RTMIN+8 waybar 2>/dev/null || true ;;
-  menu)           cmd_menu "${2:-}" ;;
+  reconcile)      reconcile ;;
   set)            set_mode "${2:-auto}" ;;
 esac

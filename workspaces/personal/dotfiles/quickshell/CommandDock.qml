@@ -219,7 +219,7 @@ Scope {
         else if (activeMode === "agy") {
             agyProc.running = true
             if (agyUsage === null) refreshAgyUsage()
-            if (agyUpdateText === "") refreshAgyUpdate()
+            if (agyUpdateText === "" || agyUpdateAvailable) refreshAgyUpdate()
             refreshAgyRc()
         }
         else if (activeMode === "ws") wsProc.running = true
@@ -432,12 +432,7 @@ Scope {
     }
 
     function spawnCmd(args) {
-        var jsonArgs = JSON.stringify(args)
-        Qt.createQmlObject(
-            'import Quickshell.Io; Process { command: ' + jsonArgs + '; running: true }',
-            dockScope,
-            "dockSpawn"
-        )
+        Quickshell.execDetached(args)
     }
 
     // Data fetchers (wsProc & noteProc preload at startup for instant unified search)
@@ -1485,8 +1480,8 @@ Scope {
             required property var modelData
             screen: modelData
             visible: !dockScope.open
-            anchors { bottom: true; left: true; right: true }
-            margins { left: 80; right: 80 }
+            anchors { bottom: true }
+            implicitWidth: Math.round(commandBar.width * 1.2)
             implicitHeight: 4
             exclusionMode: ExclusionMode.Ignore
             aboveWindows: true

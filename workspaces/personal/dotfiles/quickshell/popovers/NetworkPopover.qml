@@ -8,7 +8,7 @@ import ".."
 PopoverWindow {
     id: root
     panelWidth: 350
-    panelHeight: Math.min(520, Math.max(220, contentCol.implicitHeight + 36))
+    panelHeight: Math.min(520, Math.max(220, headerCol.implicitHeight + (Networking.wifiEnabled ? Math.min(340, apCol.implicitHeight) : 0) + 46))
 
     property var pendingNet: null
     property string pskInput: ""
@@ -58,10 +58,13 @@ PopoverWindow {
 
     ColumnLayout {
         id: contentCol
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
+        anchors.fill: parent
         spacing: 10
+
+        ColumnLayout {
+            id: headerCol
+            Layout.fillWidth: true
+            spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
@@ -205,64 +208,83 @@ PopoverWindow {
                 }
             }
         }
+        }
 
-        Repeater {
-            model: Networking.wifiEnabled ? root.wifiNetworks : []
-            delegate: Rectangle {
-                required property var modelData
-                readonly property bool isOpen: modelData.security === WifiSecurityType.Open || modelData.security === WifiSecurityType.Owe
-                Layout.fillWidth: true
-                implicitHeight: 32
-                radius: Theme.radiusPill
-                color: modelData.connected ? Theme.bgHover : (rowMouse.containsMouse ? Theme.bgElevated : "transparent")
+        Flickable {
+            id: apFlick
+            visible: Networking.wifiEnabled
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: apCol.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
-                    spacing: 8
-                    Text {
-                        text: root.wifiIcon(modelData.signalStrength || 0)
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeIcon
-                        color: modelData.connected ? Theme.mint : Theme.textPrimary
-                    }
-                    Text {
-                        text: modelData.name
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: modelData.connected ? Theme.textPrimary : Theme.textMuted
-                        elide: Text.ElideRight
+            ColumnLayout {
+                id: apCol
+                width: apFlick.width
+                spacing: 4
+
+                Repeater {
+                    model: Networking.wifiEnabled ? root.wifiNetworks : []
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool isOpen: modelData.security === WifiSecurityType.Open || modelData.security === WifiSecurityType.Owe
                         Layout.fillWidth: true
-                    }
-                    Text {
-                        text: !isOpen ? "󰌾" : ""
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 12
-                        color: Theme.textMuted
-                    }
-                    Text {
-                        text: modelData.connected ? "✓" : (modelData.known ? "saved" : "")
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 11
-                        color: modelData.connected ? Theme.mint : Theme.textMuted
-                    }
-                }
+                        implicitHeight: 32
+                        radius: Theme.radiusPill
+                        color: modelData.connected ? Theme.bgHover : (rowMouse.containsMouse ? Theme.bgElevated : "transparent")
 
-                MouseArea {
-                    id: rowMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (modelData.connected) {
-                            modelData.disconnect()
-                        } else if (modelData.known || isOpen) {
-                            modelData.connect()
-                        } else {
-                            root.pendingNet = modelData
-                            root.pskInput = ""
-                            pskBox.forceActiveFocus()
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 8
+                            Text {
+                                text: root.wifiIcon(modelData.signalStrength || 0)
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeIcon
+                                color: modelData.connected ? Theme.mint : Theme.textPrimary
+                            }
+                            Text {
+                                text: modelData.name
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: modelData.connected ? Theme.textPrimary : Theme.textMuted
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: !isOpen ? "󰌾" : ""
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                color: Theme.textMuted
+                            }
+                            Text {
+                                text: modelData.connected ? "✓" : (modelData.known ? "saved" : "")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                color: modelData.connected ? Theme.mint : Theme.textMuted
+                            }
+                        }
+
+                        MouseArea {
+                            id: rowMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (modelData.connected) {
+                                    modelData.disconnect()
+                                } else if (modelData.known || isOpen) {
+                                    modelData.connect()
+                                } else {
+                                    root.pendingNet = modelData
+                                    root.pskInput = ""
+                                    pskBox.forceActiveFocus()
+                                }
+                            }
                         }
                     }
                 }

@@ -120,22 +120,47 @@ ColumnLayout {
         // Subtle agy-update -c version check (click to update if available, or re-check)
         Rectangle {
             visible: dock.agyUpdateLoading || dock.agyUpdateText !== ""
-            implicitWidth: updLbl.implicitWidth + 12
+            implicitWidth: updRow.implicitWidth + 12
             implicitHeight: 24
             radius: Theme.radiusPill
             color: updMouse.containsMouse
                 ? Theme.bgHover
                 : (dock.agyUpdateAvailable ? Qt.rgba(0.20, 0.80, 1.0, 0.12) : "transparent")
 
-            Text {
-                id: updLbl
+            Row {
+                id: updRow
                 anchors.centerIn: parent
-                text: dock.agyUpdateLoading && dock.agyUpdateText === ""
-                    ? "v..."
-                    : (dock.agyUpdateAvailable ? ("↑ " + dock.agyUpdateText) : dock.agyUpdateText)
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                color: dock.agyUpdateAvailable ? Theme.cyan : Theme.textMuted
+                spacing: 4
+
+                Text {
+                    id: updSpin
+                    visible: dock.agyUpdateLoading
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "󰑐"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.cyan
+
+                    RotationAnimation on rotation {
+                        running: dock.agyUpdateLoading
+                        loops: Animation.Infinite
+                        from: 0
+                        to: 360
+                        duration: 900
+                    }
+                }
+
+                Text {
+                    id: updLbl
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: dock.agyUpdateLoading && dock.agyUpdateText === ""
+                        ? "checking..."
+                        : (dock.agyUpdateAvailable ? ("↑ " + dock.agyUpdateText) : dock.agyUpdateText)
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: dock.agyUpdateAvailable ? Theme.cyan : Theme.textMuted
+                    opacity: dock.agyUpdateLoading ? 0.65 : 1.0
+                }
             }
 
             MouseArea {
@@ -145,6 +170,8 @@ ColumnLayout {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     if (dock.agyUpdateAvailable) {
+                        dock.agyUpdateAvailable = false
+                        dock.agyUpdateText = ""
                         dock.spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "/home/kamils/.local/bin/agy-update; printf '\\n[Press Enter to close] '; read -r _"])
                         dock.closeDock()
                     } else {

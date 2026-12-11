@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Networking
 import "../components"
 import ".."
@@ -12,6 +13,33 @@ PopoverWindow {
 
     property var pendingNet: null
     property string pskInput: ""
+    property string connectivity: ""
+    property bool connChecking: false
+
+    function refreshConnectivity(forceProbe) {
+        if (connProc.running) return
+        connChecking = true
+        connProc.command = forceProbe
+            ? ["nmcli", "networking", "connectivity", "check"]
+            : ["nmcli", "networking", "connectivity"]
+        connProc.running = true
+    }
+
+    onOpenChanged: {
+        if (open) refreshConnectivity(false)
+    }
+
+    Process {
+        id: connProc
+        command: ["nmcli", "networking", "connectivity"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.connChecking = false
+                var val = (this.text || "").trim().toLowerCase()
+                if (val !== "") root.connectivity = val
+            }
+        }
+    }
 
     readonly property var wiredDevs: {
         var list = []
@@ -75,6 +103,50 @@ PopoverWindow {
                 font.bold: true
                 color: Theme.mint
                 Layout.fillWidth: true
+            }
+            // Subtle internet reachability indicator (click to force NM connectivity check)
+            Rectangle {
+                id: connPill
+                visible: root.connectivity !== "" || root.connChecking
+                readonly property string st: root.connectivity
+                readonly property color dotColor: root.connChecking
+                    ? Theme.cyan
+                    : (st === "full" ? Theme.mint : (st === "limited" || st === "portal" ? Theme.amber : Theme.coral))
+                readonly property string labelText: root.connChecking
+                    ? "Checking..."
+                    : (st === "full" ? "Online" : (st === "limited" ? "No Internet" : (st === "portal" ? "Portal" : (st === "none" ? "Offline" : st))))
+                implicitWidth: connRow.implicitWidth + 12
+                implicitHeight: 22
+                radius: Theme.radiusPill
+                color: connMouse.containsMouse ? Theme.bgElevated : "transparent"
+
+                Row {
+                    id: connRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Rectangle {
+                        width: 6
+                        height: 6
+                        radius: 3
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: connPill.dotColor
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: connPill.labelText
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        color: connPill.st === "full" && !root.connChecking ? Theme.textMuted : connPill.dotColor
+                    }
+                }
+
+                MouseArea {
+                    id: connMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.refreshConnectivity(true)
+                }
             }
             // Wi-Fi toggle pill
             Rectangle {
@@ -151,7 +223,10 @@ PopoverWindow {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: { if (root.wifiDev) root.wifiDev.scannerEnabled = true }
+                    onClicked: {
+                        if (root.wifiDev) root.wifiDev.scannerEnabled = true
+                        root.refreshConnectivity(true)
+                    }
                 }
             }
         }

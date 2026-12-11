@@ -9,6 +9,77 @@ mkcd() {
     mkdir -p -- "$1" && cd -- "$1"
 }
 
+# Interactive safety guard for recursive 'rm' on critical or large directories
+rm() {
+    # Never interfere with non-interactive shells or piped stdin
+    if [ ! -t 0 ] || [ ! -t 1 ]; then
+        command rm "$@"
+        return $?
+    fi
+
+    local recursive=0
+    local end_opts=0
+    local -a targets=()
+    local arg
+    for arg in "$@"; do
+        if [ "$end_opts" -eq 0 ]; then
+            case "$arg" in
+                --) end_opts=1; continue ;;
+                --recursive) recursive=1; continue ;;
+                --*) continue ;;
+                -*[rR]*) recursive=1; continue ;;
+                -*) continue ;;
+            esac
+        fi
+        targets+=("$arg")
+    done
+
+    if [ "$recursive" -eq 0 ] || [ "${#targets[@]}" -eq 0 ]; then
+        command rm "$@"
+        return $?
+    fi
+
+    local -a big_targets=()
+    local t resolved count
+    for t in "${targets[@]}"; do
+        [ -e "$t" ] || [ -L "$t" ] || continue
+        [ -L "$t" ] && continue
+        resolved="$(realpath -- "$t" 2>/dev/null || printf '%s' "$t")"
+        case "$resolved" in
+            /|"$HOME"|"$HOME/.config"|"$HOME/.local"|"$HOME/.ssh"|"$HOME/.gnupg"|"$HOME/.gemini"|"$HOME/notes"|"$HOME/work-notes"|"$HOME/code")
+                printf "✖ rm guard: Refusing recursive delete on protected path: %s\n" "$resolved" >&2
+                printf "  Use 'command rm ...' if you really mean it.\n" >&2
+                return 1
+                ;;
+        esac
+        if [ -d "$resolved" ]; then
+            count="$(find "$resolved" -mindepth 1 -maxdepth 3 2>/dev/null | head -n 26 | wc -l)"
+            if [ "$count" -ge 25 ]; then
+                big_targets+=("$resolved (${count}+ items)")
+            fi
+        fi
+    done
+
+    if [ "${#big_targets[@]}" -gt 0 ]; then
+        printf '\n⚠ Recursive delete targets large directory(s):\n' >&2
+        for t in "${big_targets[@]}"; do
+            printf '  • %s\n' "$t" >&2
+        done
+        local reply=""
+        printf 'Proceed? [y/N]: ' >&2
+        IFS= read -r reply || reply=""
+        case "$reply" in
+            y|Y|yes|YES|Yes) ;;
+            *)
+                printf 'Aborted.\n' >&2
+                return 1
+                ;;
+        esac
+    fi
+
+    command rm "$@"
+}
+
 # @cmd: cap — Copy absolute path of a file or directory (default: .) to clipboard
 cap() {
     if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then

@@ -244,10 +244,20 @@ PY
         return 1
     fi
 
+    local p_helper=""
+    if [ -x "${RIG_ROOT:-}/configs/bin/p-helper" ]; then
+        p_helper="${RIG_ROOT}/configs/bin/p-helper"
+    elif command -v p-helper >/dev/null 2>&1; then
+        p_helper="$(command -v p-helper)"
+    fi
+
     if [ -z "$arg1" ]; then
         if command -v fzf >/dev/null 2>&1 && [ -t 0 ]; then
             local pick
-            pick="$("${RIG_PYTHON:-python3}" - "${roots[@]}" <<'PY' | fzf --height 40% --reverse --prompt='project> '
+            if [ -n "$p_helper" ]; then
+                pick="$("${RIG_PYTHON:-python3}" "$p_helper" list "${roots[@]}" | fzf --height 40% --reverse --prompt='project> ')" || return 0
+            else
+                pick="$("${RIG_PYTHON:-python3}" - "${roots[@]}" <<'PY' | fzf --height 40% --reverse --prompt='project> '
 import sys
 from pathlib import Path
 
@@ -260,8 +270,12 @@ for root in sys.argv[1:]:
             print(str(child))
 PY
 )" || return 0
+            fi
             if [ -n "$pick" ] && [ -d "$pick" ]; then
                 cd "$pick" || return 1
+                if [ -n "$p_helper" ]; then
+                    "${RIG_PYTHON:-python3}" "$p_helper" record "$pick" >/dev/null 2>&1 || true
+                fi
             fi
             return 0
         fi
@@ -271,7 +285,10 @@ PY
     fi
 
     local target_dir
-    target_dir="$("${RIG_PYTHON:-python3}" - "$arg1" "${roots[@]}" <<'PY'
+    if [ -n "$p_helper" ]; then
+        target_dir="$("${RIG_PYTHON:-python3}" "$p_helper" resolve "$arg1" "${roots[@]}")"
+    else
+        target_dir="$("${RIG_PYTHON:-python3}" - "$arg1" "${roots[@]}" <<'PY'
 import sys
 from pathlib import Path
 
@@ -298,8 +315,12 @@ if partial:
 sys.exit(1)
 PY
 )"
+    fi
     if [ -n "$target_dir" ] && [ -d "$target_dir" ]; then
         cd "$target_dir" || return 1
+        if [ -n "$p_helper" ]; then
+            "${RIG_PYTHON:-python3}" "$p_helper" record "$target_dir" >/dev/null 2>&1 || true
+        fi
     else
         printf "Project matching '%s' not found in configured roots.\n" "$arg1" >&2
         return 1

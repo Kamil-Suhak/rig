@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Project resolver with frecency ranking and typo-tolerant fuzzy matching for `p`."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+
+def frecency_path() -> Path:
+    override = os.environ.get("RIG_PROJECT_FRECENCY", "").strip()
+    if override:
+        return Path(override)
+    state_home = os.environ.get("RIG_STATE_HOME", "").strip()
+    if state_home:
+        return Path(state_home) / "p-frecency.json"
+    xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
+    base = Path(xdg_state) if xdg_state else (Path.home() / ".local" / "state")
+    return base / "rig" / "p-frecency.json"
+
+
+def load_frecency(path: Path | None = None) -> dict[str, dict[str, float]]:
+    fp = path or frecency_path()
+    if not fp.is_file():
+        return {}
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    cleaned: dict[str, dict[str, float]] = {}
+    for k, v in raw.items():
+        if isinstance(k, str) and isinstance(v, dict):
+            try:
+                count = float(v.get("count", 0.0))
+                last_used = float(v.get("last_used", 0.0))
+            except (TypeError, ValueError):
+                continue
+            if count > 0:
+                cleaned[k] = {"count": count, "last_used": last_used}
+    return cleaned
+
+
+def save_frecency(data: dict[str, dict[str, float]], path: Path | None = None) -> None:
+    fp = path or frecency_path()
+    fp.parent.mkdir(parents=True, exist_ok=True)
+    tmp = fp.with_name(f".{fp.name}.tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    os.replace(tmp, fp)
+
+
+def record_visit(target: str, path: Path | None = None, now: float | None = None) -> dict[str, dict[str, float]]:
+    ts = time.time() if now is None else now
+    resolved = str(Path(target).resolve())
+    data = load_frecency(path)
+    entry = data.get(resolved, {"count": 0.0, "last_used": 0.0})
+    data[resolved] = {
+        "count": float(entry.get("count", 0.0)) + 1.0,
+        "last_used": ts,
+    }
+    save_frecency(data, path)
+    return data
+
+
+def frecency_score(entry: dict[str, float] | None, now: float) -> float:
+    if not entry:
+        return 0.0
+    count = float(entry.get("count", 0.0))
+    last_used = float(entry.get("last_used", 0.0))
+    age_hours = max(0.0, (now - last_used) / 3600.0)
+    if age_hours < 1.0:
+        weight = 4.0
+    elif age_hours < 24.0:
+        weight = 2.0
+    elif age_hours < 24.0 * 7.0:
+        weight = 1.0
+    else:
+        weight = 0.5
+    return count * weight
+
+
+def damerau_levenshtein(a: str, b: str) -> int:
+    """Optimal String Alignment (restricted Damerau-Levenshtein) distance."""
+    la, lb = len(a), len(b)
+    if a == b:
+        return 0
+    if la == 0:
+        return lb
+    if lb == 0:
+        return la
+    prev2: list[int] | None = None
+    prev1 = list(range(lb + 1))
+    for i in range(1, la + 1):
+        curr = [i] + [0] * lb
+        ca = a[i - 1]
+        for j in range(1, lb + 1):
+            cb = b[j - 1]
+            cost = 0 if ca == cb else 1
+            best = min(
+                prev1[j] + 1,      # deletion
+                curr[j - 1] + 1,   # insertion
+                prev1[j - 1] + cost,  # substitution
+            )
+            if i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb and prev2 is not None:
+                best = min(best, prev2[j - 2] + 1)  # adjacent transposition
+            curr[j] = best
+        prev2 = prev1
+        prev1 = curr
+    return prev1[lb]
+
+
+def subsequence_score(query: str, name: str) -> int | None:
+    """Return a positive quality score if `query` is a subsequence of `name`, else None."""
+    if not query:
+        return None
+    qi = 0
+    score = 0
+    prev_match = -2
+    for idx, ch in enumerate(name):
+        if ch == query[qi]:
+            score += 10
+            if idx == prev_match + 1:
+                score += 6  # consecutive bonus
+            if idx == 0 or name[idx - 1] in ("-", "_", ".", " "):
+                score += 8  # word-boundary bonus
+            prev_match = idx
+            qi += 1
+            if qi == len(query):
+                # Prefer tighter matches
+                return score - (len(name) - len(query))
+    return None
+
+
+def max_typo_distance(query_len: int) -> int:
+    if query_len <= 2:
+        return 0
+    if query_len <= 5:
+        return 1
+    return 2
+
+
+def best_typo_distance(query: str, name: str) -> int | None:
+    """Return best Damerau-Levenshtein distance within threshold across full name, prefix, or tokens."""
+    limit = max_typo_distance(len(query))
+    if limit == 0:
+        return None
+    candidates = [name]
+    if len(name) > len(query):
+        candidates.append(name[: len(query)])
+        if len(name) >= len(query) + 1:
+            candidates.append(name[: len(query) + 1])
+    tokens = [t for t in re.split(r"[-_.\s]+", name) if t]
+    candidates.extend(tokens)
+
+    best: int | None = None
+    for cand in candidates:
+        if abs(len(query) - len(cand)) > limit:
+            continue
+        dist = damerau_levenshtein(query, cand)
+        if dist <= limit and (best is None or dist < best):
+            best = dist
+    return best
+
+
+def discover_projects(roots: list[Path]) -> list[Path]:
+    seen: set[str] = set()
+    projects: list[Path] = []
+    for rp in roots:
+        if not rp.is_dir():
+            continue
+        try:
+            children = sorted(rp.iterdir(), key=lambda p: p.name.lower())
+        except OSError:
+            continue
+        for child in children:
+            if not child.is_dir() or child.name.startswith("."):
+                continue
+            key = str(child.resolve())
+            if key not in seen:
+                seen.add(key)
+                projects.append(child)
+    return projects
+
+
+def rank_projects(
+    projects: list[Path],
+    frecency: dict[str, dict[str, float]],
+    now: float | None = None,
+) -> list[Path]:
+    ts = time.time() if now is None else now
+    return sorted(
+        projects,
+        key=lambda p: (-frecency_score(frecency.get(str(p.resolve())), ts), p.name.lower()),
+    )
+
+
+def match_project(
+    query: str,
+    projects: list[Path],
+    frecency: dict[str, dict[str, float]],
+    now: float | None = None,
+) -> Path | None:
+    q = query.strip().lower()
+    if not q:
+        return None
+    ts = time.time() if now is None else now
+    scored: list[tuple[int, float, float, int, str, Path]] = []
+
+    for proj in projects:
+        cname = proj.name.lower()
+        fscore = frecency_score(frecency.get(str(proj.resolve())), ts)
+        if cname == q:
+            tier = 5
+            quality = 0.0
+        elif cname.startswith(q):
+            tier = 4
+            quality = float(-len(cname))
+        elif q in cname:
+            tier = 3
+            quality = float(-cname.index(q))
+        else:
+            sub = subsequence_score(q, cname)
+            if sub is not None:
+                tier = 2
+                quality = float(sub)
+            else:
+                dist = best_typo_distance(q, cname)
+                if dist is None:
+                    continue
+                tier = 1
+                quality = float(-dist * 100 - abs(len(cname) - len(q)))
+        # Higher tier wins; within same tier, higher frecency wins for prefix/substring/subsequence,
+        # while for typo tier closer edit distance beats frecency unless equal.
+        if tier == 1:
+            key = (tier, quality, fscore, -len(cname), "", proj)
+        else:
+            key = (tier, fscore, quality, -len(cname), "", proj)
+        scored.append(key)
+
+    if not scored:
+        return None
+    scored.sort(key=lambda item: (item[0], item[1], item[2], item[3], item[5].name.lower()), reverse=True)
+    # Deterministic alphabetical tie-break when all numeric scores match
+    top = scored[0]
+    tied = [
+        item[5]
+        for item in scored
+        if item[:4] == top[:4]
+    ]
+    tied.sort(key=lambda p: p.name.lower())
+    return tied[0]
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if not args or args[0] in ("-h", "--help"):
+        print("Usage: p-helper resolve <query> <roots...> | list <roots...> | record <path>")
+        return 0
+    cmd = args[0]
+    if cmd == "record":
+        if len(args) < 2:
+            return 2
+        record_visit(args[1])
+        return 0
+    if cmd == "list":
+        roots = [Path(r) for r in args[1:]]
+        projects = discover_projects(roots)
+        ranked = rank_projects(projects, load_frecency())
+        for p in ranked:
+            print(str(p))
+        return 0
+    if cmd == "resolve":
+        if len(args) < 3:
+            return 2
+        query = args[1]
+        roots = [Path(r) for r in args[2:]]
+        projects = discover_projects(roots)
+        hit = match_project(query, projects, load_frecency())
+        if hit is None:
+            return 1
+        print(str(hit))
+        return 0
+    print(f"p-helper: unknown subcommand '{cmd}'", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

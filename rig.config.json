@@ -734,6 +734,7 @@
         { "name": "quickshell", "repoSubpath": "quickshell", "localTarget": "~/.config/quickshell" },
         { "name": "brave-origin-flags", "repoSubpath": "brave-flags.conf", "localTarget": "~/.config/brave-origin-flags.conf" },
         { "name": "mdcat", "repoSubpath": "mdcat", "localTarget": "~/.config/mdcat" },
+        { "name": "helix", "repoSubpath": "helix", "localTarget": "~/.config/helix" },
         { "name": "micro", "repoSubpath": "micro", "localTarget": "~/.config/micro" },
         { "name": "ghostty", "repoSubpath": "ghostty", "localTarget": "~/.config/ghostty" },
         { "name": "agy-update", "repoSubpath": "bin/agy-update", "localTarget": "~/.local/bin/agy-update" },

@@ -1,0 +1,115 @@
+# Aurora Slate theme for Helix — matches Quickshell Theme.qml & Hyprland Aurora palette
+
+"ui.background" = {}
+"ui.background.separator" = { fg = "border" }
+"ui.text" = { fg = "fg" }
+"ui.text.focus" = { fg = "cyan", modifiers = ["bold"] }
+"ui.text.inactive" = { fg = "muted" }
+"ui.text.directory" = { fg = "cyan" }
+
+"ui.cursor" = { fg = "bg", bg = "cyan" }
+"ui.cursor.primary" = { fg = "bg", bg = "cyan" }
+"ui.cursor.match" = { fg = "mint", bg = "bg_elevated", modifiers = ["bold"] }
+"ui.cursor.insert" = { fg = "bg", bg = "mint" }
+"ui.cursor.select" = { fg = "bg", bg = "violet" }
+"ui.cursorline.primary" = { bg = "bg_line" }
+"ui.selection" = { bg = "bg_sel" }
+"ui.selection.primary" = { bg = "bg_sel_primary" }
+
+"ui.linenr" = { fg = "muted" }
+"ui.linenr.selected" = { fg = "cyan", modifiers = ["bold"] }
+"ui.virtual.ruler" = { bg = "bg_elevated" }
+"ui.virtual.whitespace" = { fg = "border" }
+"ui.virtual.indent-guide" = { fg = "border" }
+"ui.virtual.inlay-hint" = { fg = "muted", modifiers = ["italic"] }
+"ui.virtual.wrap" = { fg = "muted" }
+
+"ui.statusline" = { fg = "fg", bg = "bg_elevated" }
+"ui.statusline.inactive" = { fg = "muted", bg = "bg" }
+"ui.statusline.normal" = { fg = "bg", bg = "cyan", modifiers = ["bold"] }
+"ui.statusline.insert" = { fg = "bg", bg = "mint", modifiers = ["bold"] }
+"ui.statusline.select" = { fg = "bg", bg = "violet", modifiers = ["bold"] }
+
+"ui.bufferline" = { fg = "muted", bg = "bg" }
+"ui.bufferline.active" = { fg = "cyan", bg = "bg_elevated", modifiers = ["bold"] }
+"ui.bufferline.background" = { bg = "bg" }
+
+"ui.popup" = { fg = "fg", bg = "bg_elevated" }
+"ui.window" = { fg = "border" }
+"ui.help" = { fg = "fg", bg = "bg_elevated" }
+"ui.menu" = { fg = "fg", bg = "bg_elevated" }
+"ui.menu.selected" = { fg = "bg", bg = "cyan", modifiers = ["bold"] }
+"ui.menu.scroll" = { fg = "cyan", bg = "bg" }
+
+# Syntax highlighting
+"comment" = { fg = "muted", modifiers = ["italic"] }
+"keyword" = { fg = "violet" }
+"keyword.control" = { fg = "violet" }
+"keyword.operator" = { fg = "cyan" }
+"operator" = { fg = "cyan" }
+"punctuation" = { fg = "fg_dim" }
+"punctuation.delimiter" = { fg = "fg_dim" }
+"punctuation.bracket" = { fg = "fg_dim" }
+
+"string" = { fg = "mint" }
+"string.regexp" = { fg = "amber" }
+"string.special" = { fg = "cyan" }
+"constant" = { fg = "amber" }
+"constant.numeric" = { fg = "amber" }
+"constant.character.escape" = { fg = "cyan" }
+
+"function" = { fg = "cyan" }
+"function.macro" = { fg = "violet" }
+"function.builtin" = { fg = "cyan" }
+"type" = { fg = "amber" }
+"type.builtin" = { fg = "amber" }
+"constructor" = { fg = "amber" }
+"namespace" = { fg = "fg" }
+"variable" = { fg = "fg" }
+"variable.builtin" = { fg = "coral" }
+"variable.parameter" = { fg = "fg", modifiers = ["italic"] }
+"variable.other.member" = { fg = "fg" }
+"attribute" = { fg = "violet" }
+"tag" = { fg = "coral" }
+"label" = { fg = "cyan" }
+
+# Markup (Markdown / Obsidian)
+"markup.heading" = { fg = "cyan", modifiers = ["bold"] }
+"markup.bold" = { modifiers = ["bold"] }
+"markup.italic" = { modifiers = ["italic"] }
+"markup.strikethrough" = { modifiers = ["crossed_out"] }
+"markup.link.url" = { fg = "cyan", modifiers = ["underlined"] }
+"markup.link.text" = { fg = "mint" }
+"markup.raw" = { fg = "amber" }
+"markup.quote" = { fg = "muted", modifiers = ["italic"] }
+"markup.list" = { fg = "violet" }
+
+# Diff & Diagnostics
+"diff.plus" = { fg = "mint" }
+"diff.minus" = { fg = "coral" }
+"diff.delta" = { fg = "amber" }
+
+"error" = { fg = "coral" }
+"warning" = { fg = "amber" }
+"info" = { fg = "cyan" }
+"hint" = { fg = "muted" }
+"diagnostic.error" = { underline = { color = "coral", style = "curl" } }
+"diagnostic.warning" = { underline = { color = "amber", style = "curl" } }
+"diagnostic.info" = { underline = { color = "cyan", style = "curl" } }
+"diagnostic.hint" = { underline = { color = "muted", style = "curl" } }
+
+[palette]
+bg = "#0e141b"
+bg_line = "#141d29"
+bg_elevated = "#182230"
+bg_sel = "#1e3246"
+bg_sel_primary = "#25445f"
+border = "#2b3b4e"
+fg = "#d8e2ec"
+fg_dim = "#9fb0c3"
+muted = "#6c7d91"
+cyan = "#33ccff"
+mint = "#00ff99"
+amber = "#e5c07b"
+coral = "#f7768e"
+violet = "#bb9af7"

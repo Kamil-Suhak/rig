@@ -575,6 +575,20 @@ class RigApp:
                         "source": src,
                         "target": self.resolve_dynamic_path(entry["localTarget"]),
                     })
+        shared_base = SCRIPT_DIR / cfg.get("sharedDir", "configs")
+        if shared_base.is_dir():
+            for entry in cfg.get("links", []):
+                name = entry["name"]
+                if name.lower() in seen:
+                    continue
+                src = shared_base / entry["repoSubpath"]
+                if src.exists():
+                    seen.add(name.lower())
+                    links.append({
+                        "name": name,
+                        "source": src,
+                        "target": self.resolve_dynamic_path(entry["localTarget"]),
+                    })
         return links
 
     def sync_link(self, source: Path, target: Path, backup_rel: str) -> bool:

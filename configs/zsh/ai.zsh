@@ -45,14 +45,17 @@ ask() {
     case "${1:-}" in
         -h|--help|-Help)
             cat <<EOF
-Usage: ask [--ctx [<sel>]] [--high] [--local] [--vault-cleanup] [-r|--reply] [-c|--continue] [--keep-history] <question>
+Usage: ask [--ctx [<sel>]] [--high] [--local] [--preview] [--confirm] [--vault-cleanup] [-r|--reply] [-c|--continue] [--keep-history] [<question>]
 
 Query the active AI CLI (${RIG_ASK_ENGINE:-agy}) in an isolated ask-home with streamed response.
-Accepts piped input (e.g. 'last | ask "why did this fail?"').
+When run with no arguments on a TTY, prompts interactively for your question.
+Accepts piped input (e.g. 'lst | ask "why did this fail?"').
 Options:
   --ctx              Include terminal command/output slice (default @1; pass 2, @2, or 3..2 before question)
   --high             Use high-reasoning model (agy only)
   --local            Run in current working directory and inject active workset context
+  --preview          Print the assembled prompt/context without sending
+  --confirm          Preview the assembled prompt/context and confirm before sending (-y/--yes skips prompt)
   --vault-cleanup    Run '/vault-cleanup' in the active workspace's Obsidian vault directory
   -r, --reply        Send a follow-up prompt to the most recent ask conversation (inherits its cwd)
   -c, --continue     Open interactive session on the most recent ask conversation (inherits its cwd)

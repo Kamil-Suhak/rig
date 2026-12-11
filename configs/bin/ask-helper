@@ -85,6 +85,7 @@ def read_pty_ring_blocks() -> list[dict[str, object]]:
                     "started_at": item.get("started_at"),
                     "duration_ms": item.get("duration_ms"),
                     "output": [str(line) for line in (item.get("output") or [])],
+                    "output_ansi": [str(line) for line in (item.get("output_ansi") or [])],
                 }
             )
     return blocks
@@ -533,13 +534,15 @@ def cmd_out(args: argparse.Namespace) -> int:
     if args.commands_only:
         rendered = "\n".join(str(blocks[idx]["command"]) for idx in indices)
     else:
+        use_ansi = (not args.copy) and should_use_color(sys.stdout)
         parts: list[str] = []
         for idx in indices:
             blk = blocks[idx]
             lines_out: list[str] = []
             if not args.output_only:
                 lines_out.append(f"$ {blk['command']}")
-            lines_out.extend(blk["output"])  # type: ignore[arg-type]
+            ansi_lines = blk.get("output_ansi") if use_ansi else None
+            lines_out.extend(ansi_lines if ansi_lines else blk["output"])  # type: ignore[arg-type]
             parts.append("\n".join(lines_out))
         rendered = "\n\n".join(parts)
 
@@ -732,6 +735,48 @@ def _resolve_workspace_notes_dir(real_home: Path) -> Path:
     return real_home / "notes"
 
 
+def format_prompt_preview(
+    full_prompt: str,
+    *,
+    engine: str,
+    model: str,
+    cwd: str,
+    stream=None,
+) -> str:
+    """Format a compact, readable preview of the assembled ask prompt/context."""
+    target = stream if stream is not None else sys.stderr
+    lines = full_prompt.splitlines()
+    header = f"── ask preview ({engine} · {model} · {cwd} · {len(lines)} lines, {len(full_prompt)} chars) ──"
+    footer = "─" * min(len(header), 72)
+    return "\n".join([
+        _ce(target, header, "cyan"),
+        full_prompt,
+        _ce(target, footer, "darkgray"),
+    ])
+
+
+def _read_interactive_line(prompt_label: str, *, env_override: str | None = None) -> str | None:
+    """Read a single line from interactive stdin (or /dev/tty if stdin was piped)."""
+    if env_override is not None:
+        val = os.environ.get(env_override)
+        if val is not None:
+            return val
+    print(prompt_label, end="", file=sys.stderr, flush=True)
+    if sys.stdin.isatty() or os.environ.get("RIG_TEST_INTERACTIVE_TTY") == "1":
+        try:
+            line = sys.stdin.readline()
+        except KeyboardInterrupt:
+            print(file=sys.stderr)
+            return None
+        return line.rstrip("\r\n") if line != "" else None
+    try:
+        with open("/dev/tty", "r", encoding="utf-8", errors="replace") as tty:
+            line = tty.readline()
+            return line.rstrip("\r\n") if line != "" else None
+    except (OSError, KeyboardInterrupt):
+        return None
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     if args.vault_cleanup and (args.local or args.reply or args.continue_interactive or args.ctx):
         print(_ce(sys.stderr, "✖ ask: cannot combine --vault-cleanup with --local, --ctx, -r/--reply, or -c/--continue.", "red"), file=sys.stderr)
@@ -820,7 +865,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         run_env = None if use_real_home else _isolated_env()
         return subprocess.run(cont_cmd, cwd=target_cwd, env=run_env, check=False).returncode
 
-    piped = sys.stdin.read() if not sys.stdin.isatty() else ""
+    is_interactive_tty = sys.stdin.isatty() or os.environ.get("RIG_TEST_INTERACTIVE_TTY") == "1"
+    piped = sys.stdin.read() if not is_interactive_tty else ""
+    query_args = list(args.query)
+    if not query_args and not piped.strip() and not args.ctx:
+        if is_interactive_tty:
+            entered = _read_interactive_line(_ce(sys.stderr, "ask> ", "cyan"))
+            if not entered or not entered.strip():
+                print(_ce(sys.stderr, "Aborted.", "darkgray"), file=sys.stderr)
+                return 0
+            query_args = [entered.strip()]
+
     if args.preamble is not None:
         preamble = args.preamble
     elif use_ask_home:
@@ -829,7 +884,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         preamble = DEFAULT_AGY_PREAMBLE if args.engine == "agy" else DEFAULT_COPILOT_PREAMBLE
     try:
         full_prompt = build_prompt_text(
-            args.query,
+            query_args,
             piped,
             args.ctx,
             preamble,
@@ -840,7 +895,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 2
 
     if not full_prompt:
-        print(_ce(sys.stderr, "Usage: ask [--ctx [<n>|@<n>|<a>..<b>]] [--high] [--local] [-r] [-c] [--keep-history] <question>", "yellow"), file=sys.stderr)
+        print(_ce(sys.stderr, "Usage: ask [--ctx [<n>|@<n>|<a>..<b>]] [--high] [--local] [--preview] [--confirm] [-r] [-c] [--keep-history] <question>", "yellow"), file=sys.stderr)
         return 1
 
     if args.local and not args.reply and not args.continue_interactive:
@@ -852,6 +907,18 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     model = "gemini-4-hydrogen-high" if args.high else "gemini-4-hydrogen-low"
     copilot_args = ["--model", "gemini-4-hydrogen", *(["--reasoning-effort", "high"] if args.high else [])]
+    preview_cwd = os.getcwd() if (args.local or not use_ask_home) else str(ask_home)
+
+    if args.preview:
+        print(format_prompt_preview(full_prompt, engine=args.engine, model=model, cwd=preview_cwd, stream=sys.stdout))
+        return 0
+
+    if args.confirm and not args.yes:
+        print(format_prompt_preview(full_prompt, engine=args.engine, model=model, cwd=preview_cwd, stream=sys.stderr), file=sys.stderr)
+        reply = _read_interactive_line(_ce(sys.stderr, "Send this prompt? [Y/n]: ", "yellow"), env_override="RIG_TEST_CONFIRM_REPLY")
+        if reply is None or reply.strip().lower() not in ("", "y", "yes"):
+            print(_ce(sys.stderr, "Aborted.", "darkgray"), file=sys.stderr)
+            return 0
 
     # Preserve legacy RIG_AGY_CLI_DIR test mode or explicit --keep-history in main ~/.gemini/antigravity-cli
     if not use_ask_home:
@@ -937,7 +1004,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             if conv_id:
                 index_path = ask_home / "index.json"
                 index = json.loads(index_path.read_text(encoding="utf-8")) if index_path.is_file() else {}
-                preview = " ".join(args.query).strip()[:200] or full_prompt[:200]
+                preview = " ".join(query_args).strip()[:200] or full_prompt[:200]
                 index[conv_id] = {"cwd": target_cwd, "preview": preview, "ts": int(time.time())}
                 index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
                 prune_ask_home(ask_home)
@@ -992,6 +1059,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("-r", "--reply", action="store_true", help="Reply to the most recent ask conversation in its original cwd")
     p_run.add_argument("-c", "--continue", dest="continue_interactive", action="store_true", help="Open interactive agy session on the most recent ask conversation")
     p_run.add_argument("--keep-history", action="store_true", help="Retain agy conversation in main ~/.gemini/antigravity-cli")
+    p_run.add_argument("--preview", "--dry-run", dest="preview", action="store_true", help="Print assembled prompt/context without sending")
+    p_run.add_argument("--confirm", action="store_true", help="Preview assembled prompt/context and ask for confirmation before sending")
+    p_run.add_argument("-y", "--yes", action="store_true", help="Skip confirmation prompt when used with --confirm")
     p_run.add_argument("--executable", help="Override CLI binary path (for testing)")
     p_run.add_argument("--preamble", help="Override prompt preamble")
     p_run.add_argument("--fallback-command", help="Fallback command if top prompt scrolled off")

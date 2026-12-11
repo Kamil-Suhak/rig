@@ -857,15 +857,24 @@ Scope {
 
         if (activeMode === "agy") {
             var arr = agyTabIdx === 1 ? (agyData.ask || []) : (agyData.agy || [])
+            var convNum = 0
             for (i = 0; i < arr.length; i++) {
                 var ag = arr[i]
                 var lbl = ag.label || ""
                 if (!fl || lbl.toLowerCase().indexOf(fl) !== -1) {
+                    var shortcutKey = ""
+                    if (ag.id === "__new__") {
+                        shortcutKey = "0"
+                    } else if (convNum < 3) {
+                        convNum += 1
+                        shortcutKey = String(convNum)
+                    }
                     out.push({
                         label: lbl,
                         sublabel: ag.sublabel || "",
                         glyph: ag.id === "__new__" ? "󰐕" : "󰚩",
                         accent: agyTabIdx === 1 ? Theme.cyan : Theme.violet,
+                        shortcutKey: shortcutKey,
                         agyItem: ag
                     })
                 }
@@ -1452,6 +1461,19 @@ Scope {
         }
     }
 
+    function activateAgyShortcut(keyStr) {
+        if (activeMode !== "agy") return false
+        var list = items
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].shortcutKey === keyStr) {
+                selectedIndex = i
+                activateItem("select")
+                return true
+            }
+        }
+        return false
+    }
+
     Timer {
         id: agyReloadTimer
         interval: 250
@@ -1784,6 +1806,14 @@ Scope {
                             } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_F && dockScope.activeMode === "wp") {
                                 dockScope.activateItem("fav")
                                 ev.accepted = true
+                            } else if (dockScope.activeMode === "agy"
+                                       && (ev.key === Qt.Key_0 || ev.key === Qt.Key_1 || ev.key === Qt.Key_2 || ev.key === Qt.Key_3)
+                                       && (((ev.modifiers & (Qt.ControlModifier | Qt.AltModifier)) !== 0)
+                                           || ((ev.modifiers === Qt.NoModifier) && dockScope.activeFilter === ""))) {
+                                var kStr = ev.key === Qt.Key_0 ? "0" : (ev.key === Qt.Key_1 ? "1" : (ev.key === Qt.Key_2 ? "2" : "3"))
+                                if (dockScope.activateAgyShortcut(kStr)) {
+                                    ev.accepted = true
+                                }
                             }
                         }
 

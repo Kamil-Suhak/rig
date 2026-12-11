@@ -624,6 +624,25 @@ ColumnLayout {
                 anchors.rightMargin: 10
                 spacing: 10
 
+                Rectangle {
+                    visible: (modelData.shortcutKey || "") !== ""
+                    Layout.preferredWidth: 20
+                    Layout.preferredHeight: 20
+                    radius: 5
+                    color: isSel ? Qt.rgba(0.20, 0.80, 1.0, 0.16) : Qt.rgba(1, 1, 1, 0.05)
+                    border.width: 1
+                    border.color: isSel ? Qt.rgba(0.20, 0.80, 1.0, 0.45) : Qt.rgba(1, 1, 1, 0.12)
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData.shortcutKey || ""
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        color: isSel ? Theme.cyan : Theme.textMuted
+                    }
+                }
+
                 Image {
                     visible: (modelData.thumb || "") !== ""
                     source: modelData.thumb || ""

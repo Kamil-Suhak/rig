@@ -2,7 +2,7 @@
 
 Repo-as-source-of-truth dotfile, shell, CLI, and AI customization manager for **Arch Linux (`personal`)** and **Arch WSL2 (`rbc` / `work`)**.
 
-Driven by `rig.config.json`, `./rig` links Zsh + Starship, Git config/hooks, `configs/bin/` utilities, and `~/.gemini` agent rules/skills/plugins, with local state stored in `~/.local/state/rig/`.
+Driven by `rig.dotfiles.json` and `rig.apps.json`, `./rig` links Zsh + Starship, Git config/hooks, `configs/bin/` utilities, and `~/.gemini` agent rules/skills, with local state stored in `~/.local/state/rig/`.
 
 ## Setup
 

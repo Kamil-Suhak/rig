@@ -1,13 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "version": "4.0",
-  "workspacesDir": "workspaces",
-  "defaultWorkspace": "personal",
+  "version": "5.0",
   "packages": [
     {
       "id": "VisualStudioCode",
       "arch": "visual-studio-code-bin",
-      "apt": "code",
       "name": "Visual Studio Code",
       "category": "Development",
       "gui": true
@@ -24,26 +21,25 @@
       "arch": "antigravity-cli",
       "name": "Antigravity CLI",
       "category": "Development",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Git",
       "arch": "git",
-      "apt": "git",
       "name": "Git",
       "category": "Development"
     },
     {
       "id": "GitHubCLI",
       "arch": "github-cli",
-      "apt": "gh",
       "name": "GitHub CLI",
       "category": "Development"
     },
     {
       "id": "NodeJS",
       "arch": "nodejs",
-      "apt": "nodejs",
       "name": "Node.js",
       "category": "Development"
     },
@@ -56,7 +52,6 @@
     {
       "id": "Python3",
       "arch": "python",
-      "apt": "python3",
       "name": "Python 3",
       "category": "Development"
     },
@@ -75,10 +70,11 @@
     {
       "id": "DotnetSdk10",
       "arch": "dotnet-sdk",
-      "apt": "dotnet-sdk-10.0",
       "name": ".NET SDK 10.0",
       "category": "Development",
-      "workspaces": ["work"]
+      "workspaces": [
+        "work"
+      ]
     },
     {
       "id": "Clang",
@@ -107,28 +103,24 @@
     {
       "id": "Micro",
       "arch": "micro",
-      "apt": "micro",
       "name": "micro Terminal Editor",
       "category": "CLI"
     },
     {
       "id": "Zsh",
       "arch": "zsh",
-      "apt": "zsh",
       "name": "Zsh",
       "category": "Shell"
     },
     {
       "id": "ZshAutosuggestions",
       "arch": "zsh-autosuggestions",
-      "apt": "zsh-autosuggestions",
       "name": "Zsh Autosuggestions",
       "category": "Shell"
     },
     {
       "id": "ZshSyntaxHighlighting",
       "arch": "zsh-syntax-highlighting",
-      "apt": "zsh-syntax-highlighting",
       "name": "Zsh Syntax Highlighting",
       "category": "Shell"
     },
@@ -141,14 +133,12 @@
     {
       "id": "Fzf",
       "arch": "fzf",
-      "apt": "fzf",
       "name": "fzf Fuzzy Finder",
       "category": "Shell"
     },
     {
       "id": "Starship",
       "arch": "starship",
-      "apt": "starship",
       "name": "Starship Prompt",
       "category": "Shell"
     },
@@ -161,21 +151,18 @@
     {
       "id": "Fd",
       "arch": "fd",
-      "apt": "fd-find",
       "name": "fd File Finder",
       "category": "Search"
     },
     {
       "id": "Ripgrep",
       "arch": "ripgrep",
-      "apt": "ripgrep",
       "name": "ripgrep",
       "category": "Search"
     },
     {
       "id": "Bat",
       "arch": "bat",
-      "apt": "bat",
       "name": "bat (cat clone)",
       "category": "CLI"
     },
@@ -188,7 +175,6 @@
     {
       "id": "Btop",
       "arch": "btop",
-      "apt": "btop",
       "name": "btop System Monitor",
       "category": "CLI"
     },
@@ -207,63 +193,54 @@
     {
       "id": "Jq",
       "arch": "jq",
-      "apt": "jq",
       "name": "jq JSON Processor",
       "category": "CLI"
     },
     {
       "id": "GitDelta",
       "arch": "git-delta",
-      "apt": "git-delta",
       "name": "git-delta",
       "category": "Development"
     },
     {
       "id": "ManDb",
       "arch": "man-db",
-      "apt": "man-db",
       "name": "man-db",
       "category": "CLI"
     },
     {
       "id": "ManPages",
       "arch": "man-pages",
-      "apt": "manpages",
       "name": "Linux man-pages",
       "category": "CLI"
     },
     {
       "id": "OpenSSH",
       "arch": "openssh",
-      "apt": "openssh-client",
       "name": "OpenSSH",
       "category": "CLI"
     },
     {
       "id": "Rsync",
       "arch": "rsync",
-      "apt": "rsync",
       "name": "rsync",
       "category": "CLI"
     },
     {
       "id": "Wget",
       "arch": "wget",
-      "apt": "wget",
       "name": "wget",
       "category": "CLI"
     },
     {
       "id": "Unzip",
       "arch": "unzip",
-      "apt": "unzip",
       "name": "unzip",
       "category": "CLI"
     },
     {
       "id": "Stow",
       "arch": "stow",
-      "apt": "stow",
       "name": "GNU Stow",
       "category": "CLI"
     },
@@ -278,28 +255,36 @@
       "arch": "typst",
       "name": "Typst",
       "category": "CLI",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Typstyle",
       "arch": "typstyle",
       "name": "typstyle Formatter",
       "category": "CLI",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Pandoc",
       "arch": "pandoc-cli",
       "name": "Pandoc CLI",
       "category": "CLI",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Ghostty",
       "arch": "ghostty",
       "name": "Ghostty Terminal",
       "category": "Terminal",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -307,7 +292,9 @@
       "arch": "brave-origin-bin",
       "name": "Brave Origin",
       "category": "Browsers",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -315,7 +302,9 @@
       "arch": "obsidian",
       "name": "Obsidian",
       "category": "Productivity",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -337,20 +326,23 @@
       "arch": "spotatui",
       "name": "spotatui (Spotify TUI)",
       "category": "Media",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Spotify",
       "arch": "spotify",
       "name": "Spotify",
       "category": "Media",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
       "id": "WlClipboard",
       "arch": "wl-clipboard",
-      "apt": "wl-clipboard",
       "name": "Wayland Clipboard (wl-copy / wl-paste)",
       "category": "Utilities"
     },
@@ -359,21 +351,27 @@
       "arch": "d2",
       "name": "D2 Diagramming CLI",
       "category": "Development",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "AndroidTools",
       "arch": "android-tools",
       "name": "Android Platform Tools (adb/fastboot)",
       "category": "Development",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "AndroidStudio",
       "arch": "android-studio",
       "name": "Android Studio",
       "category": "Development",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -381,14 +379,18 @@
       "arch": "fvm",
       "name": "Flutter Version Management (fvm)",
       "category": "Development",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Godot",
       "arch": "godot",
       "name": "Godot Engine",
       "category": "Development",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -396,7 +398,9 @@
       "arch": "blender",
       "name": "Blender",
       "category": "Media",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -404,7 +408,9 @@
       "arch": "hyprland",
       "name": "Hyprland",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -412,7 +418,9 @@
       "arch": "xdg-desktop-portal-hyprland",
       "name": "Hyprland XDG Portal",
       "category": "Desktop",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Quickshell",
@@ -420,7 +428,9 @@
       "name": "Quickshell",
       "category": "Desktop",
       "gui": true,
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Qt6Compat",
@@ -428,7 +438,9 @@
       "name": "Qt6 5Compat",
       "category": "Desktop",
       "gui": true,
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Qt6ShaderTools",
@@ -436,7 +448,9 @@
       "name": "Qt6 ShaderTools",
       "category": "Desktop",
       "gui": true,
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Cage",
@@ -444,56 +458,72 @@
       "name": "Cage Wayland Kiosk",
       "category": "Desktop",
       "gui": true,
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Hypridle",
       "arch": "hypridle",
       "name": "Hypridle",
       "category": "Desktop",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Hyprpaper",
       "arch": "hyprpaper",
       "name": "Hyprpaper",
       "category": "Desktop",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Greetd",
       "arch": "greetd",
       "name": "greetd Display Manager",
       "category": "Desktop",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Plymouth",
       "arch": "plymouth",
       "name": "Plymouth Boot Splash",
       "category": "Desktop",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Grim",
       "arch": "grim",
       "name": "grim Screenshot Utility",
       "category": "Utilities",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Slurp",
       "arch": "slurp",
       "name": "slurp Region Selector",
       "category": "Utilities",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Satty",
       "arch": "satty",
       "name": "Satty Screenshot Annotator",
       "category": "Utilities",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -501,21 +531,27 @@
       "arch": "clipse",
       "name": "Clipse Clipboard Manager",
       "category": "Utilities",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Brightnessctl",
       "arch": "brightnessctl",
       "name": "brightnessctl",
       "category": "Utilities",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Playerctl",
       "arch": "playerctl",
       "name": "playerctl",
       "category": "Utilities",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "Yazi",
@@ -570,14 +606,18 @@
       "arch": "bluetui",
       "name": "bluetui",
       "category": "Utilities",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     },
     {
       "id": "NwgLook",
       "arch": "nwg-look",
       "name": "nwg-look",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -585,7 +625,9 @@
       "arch": "nwg-displays",
       "name": "nwg-displays",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -593,7 +635,9 @@
       "arch": "adw-gtk-theme",
       "name": "Adwaita GTK3 Theme",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -601,7 +645,9 @@
       "arch": "qogir-cursor-theme",
       "name": "Qogir Cursor Theme",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -609,7 +655,9 @@
       "arch": "qt5ct",
       "name": "Qt5 Configuration Tool",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -617,7 +665,9 @@
       "arch": "qt6ct",
       "name": "Qt6 Configuration Tool",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -625,7 +675,9 @@
       "arch": "kvantum",
       "name": "Kvantum Theme Engine (Qt6)",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -633,7 +685,9 @@
       "arch": "kvantum-qt5",
       "name": "Kvantum Theme Engine (Qt5)",
       "category": "Desktop",
-      "workspaces": ["personal"],
+      "workspaces": [
+        "personal"
+      ],
       "gui": true
     },
     {
@@ -641,7 +695,9 @@
       "arch": "bluez-utils",
       "name": "BlueZ Utils (bluetoothctl)",
       "category": "Utilities",
-      "workspaces": ["personal"]
+      "workspaces": [
+        "personal"
+      ]
     }
   ],
   "fonts": [
@@ -652,110 +708,5 @@
       "fallbackUrl": "https://download.jetbrains.com/fonts/JetBrainsMono-2.304.zip",
       "checkFile": "JetBrainsMono-Regular.ttf"
     }
-  ],
-  "subsystems": {
-    "zsh": {
-      "displayName": "Zsh Profile",
-      "sharedPath": "configs/zsh/init.zsh",
-      "workspacePath": "workspaces/{workspace}/zsh/profile.zsh",
-      "localTarget": "~/.zshrc"
-    },
-    "starship": {
-      "displayName": "Starship Prompt",
-      "sharedPath": "configs/starship/starship.toml",
-      "localTarget": "~/.config/starship.toml"
-    },
-    "git": {
-      "displayName": "Git Config",
-      "sharedPath": "configs/git/.gitconfig.shared",
-      "workspacePath": "workspaces/{workspace}/git/.gitconfig",
-      "localTarget": "~/.gitconfig",
-      "hooksDir": "configs/git/hooks",
-      "hooksTarget": "~/.git-hooks"
-    },
-    "gemini": {
-      "displayName": "AI Agent Rules",
-      "files": [
-        {
-          "name": "AGENTS.md",
-          "repoPath": "configs/gemini/AGENTS.md",
-          "workspacePath": "workspaces/{workspace}/gemini/AGENTS.md",
-          "localPath": "~/.gemini/AGENTS.md",
-          "mode": "concat"
-        },
-        {
-          "name": "GEMINI.md",
-          "repoPath": "configs/gemini/GEMINI.md",
-          "workspacePath": "workspaces/{workspace}/gemini/GEMINI.md",
-          "localPath": "~/.gemini/GEMINI.md",
-          "mode": "concat"
-        },
-        {
-          "name": "skills.json",
-          "repoPath": "configs/gemini/skills.json",
-          "localPath": "~/.gemini/config/skills.json",
-          "mode": "template"
-        }
-      ]
-    },
-    "skills": {
-      "displayName": "AI Skills",
-      "repoDir": "configs/skills",
-      "workspaceDir": "workspaces/{workspace}/skills",
-      "targetDir": "~/.agents/skills",
-      "mirrorLinks": [
-        "~/.gemini/skills",
-        "~/.copilot/skills"
-      ],
-      "items": [
-        "developer-profile",
-        "repo-intro",
-        "ask",
-        "ux",
-        "readme",
-        "visualize",
-        "feedback",
-        "vault-cleanup",
-        "bootstrap-docs",
-        "gwscli"
-      ]
-    },
-    "plugins": {
-      "displayName": "AI Plugins",
-      "repoDir": "configs/plugins",
-      "targetDir": "~/.gemini/config/plugins",
-      "items": []
-    },
-    "dotfiles": {
-      "displayName": "Desktop Dotfiles",
-      "workspaceDir": "workspaces/{workspace}/dotfiles",
-      "links": [
-        { "name": "hypr", "repoSubpath": "hypr", "localTarget": "~/.config/hypr" },
-        { "name": "quickshell", "repoSubpath": "quickshell", "localTarget": "~/.config/quickshell" },
-        { "name": "brave-origin-flags", "repoSubpath": "brave-flags.conf", "localTarget": "~/.config/brave-origin-flags.conf" },
-        { "name": "mdcat", "repoSubpath": "mdcat", "localTarget": "~/.config/mdcat" },
-        { "name": "helix", "repoSubpath": "helix", "localTarget": "~/.config/helix" },
-        { "name": "micro", "repoSubpath": "micro", "localTarget": "~/.config/micro" },
-        { "name": "ghostty", "repoSubpath": "ghostty", "localTarget": "~/.config/ghostty" },
-        { "name": "agy-update", "repoSubpath": "bin/agy-update", "localTarget": "~/.local/bin/agy-update" },
-        { "name": "agy-rc-notify", "repoSubpath": "bin/agy-rc-notify", "localTarget": "~/.local/bin/agy-rc-notify" },
-        { "name": "aur-safe", "repoSubpath": "bin/aur-safe", "localTarget": "~/.local/bin/aur-safe" },
-        { "name": "btop", "repoSubpath": "btop", "localTarget": "~/.config/btop" },
-        { "name": "gtk-3.0", "repoSubpath": "gtk-3.0", "localTarget": "~/.config/gtk-3.0" },
-        { "name": "gtk-4.0", "repoSubpath": "gtk-4.0", "localTarget": "~/.config/gtk-4.0" },
-        { "name": "qt5ct", "repoSubpath": "qt5ct", "localTarget": "~/.config/qt5ct" },
-        { "name": "qt6ct", "repoSubpath": "qt6ct", "localTarget": "~/.config/qt6ct" },
-        { "name": "Kvantum", "repoSubpath": "Kvantum", "localTarget": "~/.config/Kvantum" },
-        { "name": "nwg-look", "repoSubpath": "nwg-look", "localTarget": "~/.config/nwg-look" },
-        { "name": "wayland-scroll-factor", "repoSubpath": "wayland-scroll-factor", "localTarget": "~/.config/wayland-scroll-factor" },
-        { "name": "mimeapps.list", "repoSubpath": "mimeapps.list", "localTarget": "~/.config/mimeapps.list" },
-        { "name": "xdg-terminals.list", "repoSubpath": "xdg-terminals.list", "localTarget": "~/.config/xdg-terminals.list" },
-        { "name": "clipse-config", "repoSubpath": "clipse/config.json", "localTarget": "~/.config/clipse/config.json" },
-        { "name": "clipse-theme", "repoSubpath": "clipse/custom_theme.json", "localTarget": "~/.config/clipse/custom_theme.json" },
-        { "name": "spotatui", "repoSubpath": "spotatui/config.yml", "localTarget": "~/.config/spotatui/config.yml" },
-        { "name": "yazi", "repoSubpath": "yazi", "localTarget": "~/.config/yazi" },
-        { "name": "zathura", "repoSubpath": "zathura", "localTarget": "~/.config/zathura" }
-      ]
-    }
-  }
+  ]
 }

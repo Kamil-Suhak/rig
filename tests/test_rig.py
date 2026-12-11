@@ -123,6 +123,7 @@ class TestSyntaxAndMetadata(unittest.TestCase):
             BIN_DIR / "jwt",
             BIN_DIR / "decide",
             BIN_DIR / "ask-helper",
+            BIN_DIR / "p-helper",
             BIN_DIR / "workset",
             REPO_ROOT / "configs" / "git" / "hooks" / "validate_commit_msg.py",
             REPO_ROOT / "configs" / "skills" / "visualize" / "scripts" / "prepare-d2-svg.py",
@@ -257,7 +258,8 @@ class TestRigCli(unittest.TestCase):
         sandbox_repo = root / "rig-repo"
         sandbox_repo.mkdir()
         shutil.copy2(REPO_ROOT / "rig", sandbox_repo / "rig")
-        shutil.copy2(REPO_ROOT / "rig.config.json", sandbox_repo / "rig.config.json")
+        shutil.copy2(REPO_ROOT / "rig.apps.json", sandbox_repo / "rig.apps.json")
+        shutil.copy2(REPO_ROOT / "rig.dotfiles.json", sandbox_repo / "rig.dotfiles.json")
         shutil.copytree(REPO_ROOT / "scripts", sandbox_repo / "scripts", symlinks=True)
         shutil.copytree(REPO_ROOT / "configs", sandbox_repo / "configs", symlinks=True)
         shutil.copytree(REPO_ROOT / "workspaces", sandbox_repo / "workspaces", symlinks=True)
@@ -334,7 +336,7 @@ class TestRigCli(unittest.TestCase):
             res_add = run_cli(rig_bin, [*base_args, "apps", "add", "lazygit-demo", "--workspace", "personal", "--gui", "--name", "Lazygit Demo"])
             self.assertEqual(res_add.returncode, 0, res_add.stderr)
             self.assertIn("Added 'lazygit-demo'", res_add.stdout)
-            cfg_after = json.loads((sandbox_repo / "rig.config.json").read_text(encoding="utf-8"))
+            cfg_after = json.loads((sandbox_repo / "rig.apps.json").read_text(encoding="utf-8"))
             added_entries = [p for p in cfg_after["packages"] if p.get("arch") == "lazygit-demo"]
             self.assertEqual(len(added_entries), 1)
             self.assertEqual(added_entries[0]["workspaces"], ["personal"])
@@ -342,7 +344,7 @@ class TestRigCli(unittest.TestCase):
 
             res_add_dup = run_cli(rig_bin, [*base_args, "apps", "add", "lazygit-demo"])
             self.assertEqual(res_add_dup.returncode, 0, res_add_dup.stderr)
-            self.assertIn("already in rig.config.json", res_add_dup.stdout)
+            self.assertIn("already in rig.apps.json", res_add_dup.stdout)
 
             res_try = run_cli(sandbox_repo / "configs" / "bin" / "try", ["--what-if", "git"])
             self.assertEqual(res_try.returncode, 0, res_try.stderr)
@@ -1233,6 +1235,205 @@ class TestZshFunctionsViaBash(unittest.TestCase):
             self.assertEqual(r3.returncode, 0, f"STDOUT:\n{r3.stdout}\nSTDERR:\n{r3.stderr}")
             self.assertIn("FIRST_CMD", r3.stdout, f"STDOUT:\n{r3.stdout}\nSTDERR:\n{r3.stderr}")
             self.assertIn("> echo rerun", r3.stdout, f"STDOUT:\n{r3.stdout}\nSTDERR:\n{r3.stderr}")
+
+
+class TestProjectHelper(unittest.TestCase):
+    def test_typo_tolerance_subsequence_and_frecency(self) -> None:
+        p_mod = load_extensionless_module("p_helper_mod", BIN_DIR / "p-helper")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = ["rig", "pty-ring", "work-hours-tracker", "quickshell-demo", "app-alpha", "app-beta"]
+            dirs = {}
+            for name in names:
+                d = root / name
+                d.mkdir()
+                dirs[name] = d
+            projects = p_mod.discover_projects([root])
+            now = 1_750_000_000.0
+
+            # Exact, prefix, substring, subsequence
+            self.assertEqual(p_mod.match_project("rig", projects, {}, now=now), dirs["rig"])
+            self.assertEqual(p_mod.match_project("pty", projects, {}, now=now), dirs["pty-ring"])
+            self.assertEqual(p_mod.match_project("hours", projects, {}, now=now), dirs["work-hours-tracker"])
+            self.assertEqual(p_mod.match_project("wht", projects, {}, now=now), dirs["work-hours-tracker"])
+
+            # Typo tolerance (transposition / substitution / omission)
+            self.assertEqual(p_mod.match_project("rgi", projects, {}, now=now), dirs["rig"])
+            self.assertEqual(p_mod.match_project("pty-rign", projects, {}, now=now), dirs["pty-ring"])
+            self.assertEqual(p_mod.match_project("quikshl", projects, {}, now=now), dirs["quickshell-demo"])
+            # 2-char typo should not wildly match unrelated dirs
+            self.assertIsNone(p_mod.match_project("zz", projects, {}, now=now))
+
+            # Frecency breaks ties between prefix matches and orders interactive list
+            frec = {
+                str(dirs["app-beta"].resolve()): {"count": 5.0, "last_used": now - 60.0},
+                str(dirs["app-alpha"].resolve()): {"count": 2.0, "last_used": now - 3600.0 * 48.0},
+            }
+            self.assertEqual(p_mod.match_project("app", projects, frec, now=now), dirs["app-beta"])
+            ranked = p_mod.rank_projects(projects, frec, now=now)
+            self.assertEqual(ranked[0], dirs["app-beta"])
+            self.assertEqual(ranked[1], dirs["app-alpha"])
+
+    def test_p_helper_cli_record_list_and_resolve(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "projects"
+            root.mkdir()
+            (root / "demo-one").mkdir()
+            (root / "demo-two").mkdir()
+            frec_file = Path(tmp) / "p-frecency.json"
+            env = {"RIG_PROJECT_FRECENCY": str(frec_file)}
+
+            self.assertEqual(run_cli(BIN_DIR / "p-helper", ["record", str(root / "demo-two")], env=env).returncode, 0)
+            res_resolve = run_cli(BIN_DIR / "p-helper", ["resolve", "demo", str(root)], env=env)
+            self.assertEqual(res_resolve.returncode, 0, res_resolve.stderr)
+            self.assertEqual(res_resolve.stdout.strip(), str(root / "demo-two"))
+
+            res_typo = run_cli(BIN_DIR / "p-helper", ["resolve", "dmeo-one", str(root)], env=env)
+            self.assertEqual(res_typo.returncode, 0, res_typo.stderr)
+            self.assertEqual(res_typo.stdout.strip(), str(root / "demo-one"))
+
+            res_list = run_cli(BIN_DIR / "p-helper", ["list", str(root)], env=env)
+            self.assertEqual(res_list.returncode, 0, res_list.stderr)
+            self.assertEqual(res_list.stdout.strip().splitlines()[0], str(root / "demo-two"))
+
+
+class TestAskInteractiveAndPreview(unittest.TestCase):
+    def _make_fake_agy(self, path: Path, log_file: Path) -> None:
+        path.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, sys\n"
+            f"with open({str(log_file)!r}, 'a', encoding='utf-8') as f:\n"
+            "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+            "print(json.dumps({'type': 'result', 'conversation_id': 'conv-test-1', 'text': 'mock answer'}))\n",
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+
+    def test_preview_confirm_and_interactive_prompt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tpath = Path(tmp)
+            fake_agy = tpath / "fake-agy"
+            log_file = tpath / "invocations.jsonl"
+            ask_home = tpath / "ask-home"
+            self._make_fake_agy(fake_agy, log_file)
+            base_env = {
+                "HOME": str(tpath / "home"),
+                "RIG_ASK_HOME": str(ask_home),
+                "RIG_ASK_EXECUTABLE": str(fake_agy),
+            }
+            (tpath / "home").mkdir()
+
+            # 1. --preview prints assembled prompt without invoking agy
+            res_prev = run_cli(BIN_DIR / "ask-helper", ["run", "--engine", "agy", "--preview", "explain", "rust"], env=base_env)
+            self.assertEqual(res_prev.returncode, 0, res_prev.stderr)
+            self.assertIn("ask preview", res_prev.stdout)
+            self.assertIn("explain rust", res_prev.stdout)
+            self.assertFalse(log_file.exists())
+
+            # 2. --confirm with 'n' aborts without invoking agy
+            res_no = run_cli(
+                BIN_DIR / "ask-helper",
+                ["run", "--engine", "agy", "--confirm", "check", "this"],
+                env={**base_env, "RIG_TEST_CONFIRM_REPLY": "n"},
+            )
+            self.assertEqual(res_no.returncode, 0, res_no.stderr)
+            self.assertIn("Aborted", res_no.stderr)
+            self.assertFalse(log_file.exists())
+
+            # 3. --confirm with 'y' proceeds and invokes agy
+            res_yes = run_cli(
+                BIN_DIR / "ask-helper",
+                ["run", "--engine", "agy", "--confirm", "check", "this"],
+                env={**base_env, "RIG_TEST_CONFIRM_REPLY": "y"},
+            )
+            self.assertEqual(res_yes.returncode, 0, res_yes.stderr)
+            self.assertTrue(log_file.exists())
+            logged = log_file.read_text(encoding="utf-8")
+            self.assertIn("check this", logged)
+
+            # 4. Interactive TTY mode with no args reads prompt from stdin
+            log_file.unlink()
+            res_tty = run_cli(
+                BIN_DIR / "ask-helper",
+                ["run", "--engine", "agy"],
+                env={**base_env, "RIG_TEST_INTERACTIVE_TTY": "1"},
+                stdin_text="what is a borrow checker?\n",
+            )
+            self.assertEqual(res_tty.returncode, 0, res_tty.stderr)
+            self.assertIn("ask>", res_tty.stderr)
+            self.assertIn("what is a borrow checker?", log_file.read_text(encoding="utf-8"))
+
+            # 5. Interactive TTY mode with empty line aborts cleanly
+            log_file.unlink()
+            res_empty = run_cli(
+                BIN_DIR / "ask-helper",
+                ["run", "--engine", "agy"],
+                env={**base_env, "RIG_TEST_INTERACTIVE_TTY": "1"},
+                stdin_text="\n",
+            )
+            self.assertEqual(res_empty.returncode, 0, res_empty.stderr)
+            self.assertFalse(log_file.exists())
+
+    def test_lst_uses_ansi_when_color_forced_and_plain_when_piped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ring_file = Path(tmp) / "ring.json"
+            ring_file.write_text(
+                json.dumps([
+                    {
+                        "command": "cargo test",
+                        "exit_code": 0,
+                        "output": ["test result: ok."],
+                        "output_ansi": ["test result: \x1b[32mok\x1b[0m."],
+                    }
+                ]),
+                encoding="utf-8",
+            )
+            res_plain = run_cli(BIN_DIR / "ask-helper", ["lst", "1"], env={"RIG_TEST_PTY_RING_JSON": str(ring_file)})
+            self.assertEqual(res_plain.returncode, 0, res_plain.stderr)
+            self.assertNotIn("\x1b[32m", res_plain.stdout)
+            self.assertIn("test result: ok.", res_plain.stdout)
+
+            res_color = run_cli(
+                BIN_DIR / "ask-helper",
+                ["lst", "1"],
+                env={"RIG_TEST_PTY_RING_JSON": str(ring_file), "NO_COLOR": "", "CLICOLOR_FORCE": "1"},
+            )
+            self.assertEqual(res_color.returncode, 0, res_color.stderr)
+            self.assertIn("\x1b[32mok\x1b[0m", res_color.stdout)
+
+
+class TestRigConfigSplit(unittest.TestCase):
+    def test_split_configs_have_no_apt_or_plugins_and_legacy_fallback_works(self) -> None:
+        apps = json.loads((REPO_ROOT / "rig.apps.json").read_text(encoding="utf-8"))
+        dotfiles = json.loads((REPO_ROOT / "rig.dotfiles.json").read_text(encoding="utf-8"))
+        self.assertFalse((REPO_ROOT / "rig.config.json").exists())
+        self.assertTrue(apps.get("packages"))
+        self.assertTrue(all("apt" not in p for p in apps["packages"]))
+        self.assertNotIn("plugins", dotfiles.get("subsystems", {}))
+
+        # Verify legacy single-file rig.config.json fallback still works
+        with tempfile.TemporaryDirectory() as tmp:
+            tpath = Path(tmp)
+            sandbox_repo = tpath / "legacy-rig"
+            sandbox_repo.mkdir()
+            shutil.copy2(REPO_ROOT / "rig", sandbox_repo / "rig")
+            shutil.copytree(REPO_ROOT / "scripts", sandbox_repo / "scripts", symlinks=True)
+            shutil.copytree(REPO_ROOT / "configs", sandbox_repo / "configs", symlinks=True)
+            shutil.copytree(REPO_ROOT / "workspaces", sandbox_repo / "workspaces", symlinks=True)
+            merged = {**dotfiles, "packages": apps["packages"], "fonts": apps["fonts"]}
+            (sandbox_repo / "rig.config.json").write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
+
+            home_dir = tpath / "home"
+            state_home = tpath / "state" / "rig"
+            home_dir.mkdir(parents=True)
+            base_args = ["--home-override", str(home_dir), "--state-home-override", str(state_home)]
+            self.assertEqual(run_cli(sandbox_repo / "rig", [*base_args, "workspace", "use", "personal", "--no-apply"]).returncode, 0)
+            res = run_cli(
+                sandbox_repo / "rig",
+                [*base_args, "apps", "list", "--mode", "terminal"],
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("arch=git", res.stdout)
 
 
 if __name__ == "__main__":

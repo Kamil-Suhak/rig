@@ -27,7 +27,7 @@ sys.path.insert(0, str(SCRIPT_DIR / "scripts"))
 import local_state  # noqa: E402
 import profile_groups  # noqa: E402
 
-VALID_SUBSYSTEMS = ("zsh", "starship", "git", "gemini", "skills", "plugins", "dotfiles")
+VALID_SUBSYSTEMS = ("zsh", "starship", "git", "gemini", "skills", "dotfiles")
 MAX_BACKUPS = 10
 
 COLORS = {
@@ -205,11 +205,27 @@ def prune_backups() -> None:
 class RigApp:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
-        config_file = SCRIPT_DIR / "rig.config.json"
-        if not config_file.is_file():
-            badge("ERROR", "red", f"Configuration file missing at: {config_file}")
+        apps_file = SCRIPT_DIR / "rig.apps.json"
+        dotfiles_file = SCRIPT_DIR / "rig.dotfiles.json"
+        legacy_file = SCRIPT_DIR / "rig.config.json"
+
+        if dotfiles_file.is_file() or apps_file.is_file():
+            self.dotfiles_config = json.loads(dotfiles_file.read_text(encoding="utf-8")) if dotfiles_file.is_file() else {}
+            self.apps_config = json.loads(apps_file.read_text(encoding="utf-8")) if apps_file.is_file() else {}
+            self.apps_config_file = apps_file
+            self.config = {
+                **self.dotfiles_config,
+                "packages": self.apps_config.get("packages", []),
+                "fonts": self.apps_config.get("fonts", []),
+            }
+        elif legacy_file.is_file():
+            self.config = json.loads(legacy_file.read_text(encoding="utf-8"))
+            self.dotfiles_config = self.config
+            self.apps_config = self.config
+            self.apps_config_file = legacy_file
+        else:
+            badge("ERROR", "red", f"Configuration files missing at: {dotfiles_file} / {apps_file}")
             raise SystemExit(1)
-        self.config = json.loads(config_file.read_text(encoding="utf-8"))
 
         self.home_dir = Path(args.home_override).resolve() if args.home_override else Path.home()
         self.local_paths = local_state.get_local_state_paths(
@@ -540,17 +556,6 @@ class RigApp:
                 links.append({"name": "skills-mirror", "source": target_base, "target": self.resolve_dynamic_path(mirror)})
         return links
 
-    def get_desired_plugin_links(self) -> list[dict]:
-        cfg = self.config["subsystems"]["plugins"]
-        target_base = self.resolve_dynamic_path(cfg["targetDir"])
-        shared_base = SCRIPT_DIR / cfg["repoDir"]
-        links: list[dict] = []
-        for name in cfg.get("items", []):
-            src = shared_base / name
-            if src.is_dir():
-                links.append({"name": name, "source": src, "target": target_base / name})
-        return links
-
     def get_desired_dotfile_links(self, workspace: str) -> list[dict]:
         cfg = self.config["subsystems"].get("dotfiles")
         if not cfg:
@@ -642,10 +647,6 @@ class RigApp:
         if self.should_process("skills"):
             for link in self.get_desired_skill_links(workspace):
                 rows.append(("AI Skill", link["name"], "Symlink", get_link_status(link["source"], link["target"]), str(link["target"])))
-
-        if self.should_process("plugins"):
-            for link in self.get_desired_plugin_links():
-                rows.append(("AI Plugin", link["name"], "Symlink", get_link_status(link["source"], link["target"]), str(link["target"])))
 
         if self.should_process("dotfiles"):
             for link in self.get_desired_dotfile_links(workspace):
@@ -772,12 +773,6 @@ class RigApp:
                 if self.sync_link(link["source"], link["target"], f"skills/{link['name']}"):
                     applied += 1
 
-        if self.should_process("plugins"):
-            print(ctext("\n[AI Plugins]", "yellow"))
-            for link in self.get_desired_plugin_links():
-                if self.sync_link(link["source"], link["target"], f"plugins/{link['name']}"):
-                    applied += 1
-
         if self.should_process("dotfiles"):
             print(ctext("\n[Desktop Dotfiles]", "yellow"))
             for link in self.get_desired_dotfile_links(workspace):
@@ -865,14 +860,6 @@ class RigApp:
                 if ds != "Linked":
                     diffs += 1
                     print(ctext(f"\n--- AI Skill: {link['name']} ({ds}) ---", "magenta"))
-                    print(f"Expected link: {link['target']} -> {link['source']}")
-
-        if self.should_process("plugins"):
-            for link in self.get_desired_plugin_links():
-                ds = get_link_status(link["source"], link["target"])
-                if ds != "Linked":
-                    diffs += 1
-                    print(ctext(f"\n--- AI Plugin: {link['name']} ({ds}) ---", "magenta"))
                     print(f"Expected link: {link['target']} -> {link['source']}")
 
         if self.should_process("dotfiles"):
@@ -1097,26 +1084,6 @@ class RigApp:
             subprocess.run(["git", "-C", str(SCRIPT_DIR), "push"], check=True)
 
     @staticmethod
-    def filter_available_apt_packages(names: list[str]) -> tuple[list[str], list[str]]:
-        """Partition apt package names into (available, missing) using apt-cache."""
-        if not shutil.which("apt-cache"):
-            return list(names), []
-        available: list[str] = []
-        missing: list[str] = []
-        for pkg_name in names:
-            res = subprocess.run(
-                ["apt-cache", "show", pkg_name],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                available.append(pkg_name)
-            else:
-                missing.append(pkg_name)
-        return available, missing
-
-    @staticmethod
     def is_wsl() -> bool:
         if os.environ.get("WSL_DISTRO_NAME") or os.environ.get("WSL_INTEROP"):
             return True
@@ -1161,9 +1128,10 @@ class RigApp:
             raise SystemExit(1)
 
         pkg_name = pkg_name.strip()
-        packages = self.config.setdefault("packages", [])
+        packages = self.apps_config.setdefault("packages", [])
+        target_label = self.apps_config_file.name
         if any(p.get("arch") == pkg_name for p in packages):
-            badge("OK", "green", f"'{pkg_name}' is already in rig.config.json.")
+            badge("OK", "green", f"'{pkg_name}' is already in {target_label}.")
             return
 
         display_name = self.args.name
@@ -1190,15 +1158,15 @@ class RigApp:
             entry["gui"] = True
 
         if self.args.what_if:
-            badge("WHAT-IF", "cyan", f"Would add '{pkg_name}' to rig.config.json: {json.dumps(entry)}")
+            badge("WHAT-IF", "cyan", f"Would add '{pkg_name}' to {target_label}: {json.dumps(entry)}")
             return
 
         packages.append(entry)
-        config_file = SCRIPT_DIR / "rig.config.json"
-        config_file.write_text(json.dumps(self.config, indent=2) + "\n", encoding="utf-8")
+        self.config["packages"] = packages
+        self.apps_config_file.write_text(json.dumps(self.apps_config, indent=2) + "\n", encoding="utf-8")
         scope_msg = f"workspaces={entry['workspaces']}" if "workspaces" in entry else "shared"
         mode_msg = "gui" if entry.get("gui") else "terminal+full"
-        badge("ADDED", "green", f"Added '{pkg_name}' to rig.config.json ({scope_msg}, {mode_msg}).")
+        badge("ADDED", "green", f"Added '{pkg_name}' to {target_label} ({scope_msg}, {mode_msg}).")
 
     def cmd_apps(self, workspace: str, sub: str) -> None:
         if sub == "add":
@@ -1218,7 +1186,6 @@ class RigApp:
 
         yay = shutil.which("yay")
         pacman = shutil.which("pacman")
-        apt = shutil.which("apt-get")
 
         if sub == "install":
             if yay or pacman:
@@ -1233,20 +1200,8 @@ class RigApp:
                 print(f"--> {' '.join(cmd)}")
                 if not self.args.what_if:
                     subprocess.run(cmd)
-            elif apt:
-                names = [p["apt"] for p in pkgs if p.get("apt")]
-                available, missing = self.filter_available_apt_packages(names)
-                if missing:
-                    badge("WARN", "yellow", f"Skipping unavailable apt package(s): {', '.join(missing)}")
-                if available:
-                    cmd = ["sudo", "apt-get", "install", "-y"] + available
-                    print(f"--> {' '.join(cmd)}")
-                    if not self.args.what_if:
-                        subprocess.run(cmd)
-                else:
-                    badge("WARN", "yellow", "No configured apt packages are available in the current apt cache.")
             else:
-                badge("WARN", "yellow", "No supported package manager (yay/pacman/apt-get) found.")
+                badge("WARN", "yellow", "No supported package manager (yay/pacman) found.")
         elif sub == "update":
             if yay:
                 cmd = [yay, "-Syu"]
@@ -1258,10 +1213,6 @@ class RigApp:
                 print(f"--> {' '.join(cmd)}")
                 if not self.args.what_if:
                     subprocess.run(cmd)
-            elif apt:
-                if not self.args.what_if:
-                    subprocess.run(["sudo", "apt-get", "update"])
-                    subprocess.run(["sudo", "apt-get", "upgrade", "-y"])
             else:
                 badge("WARN", "yellow", "No supported package manager found.")
 
@@ -1702,7 +1653,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("sub_action", nargs="?", help="Sub-action (e.g. workspace subcommand, edit layer, or 'pr' for sync)")
     parser.add_argument("target_name", nargs="?", help="Target workspace, edit item, or branch name")
     parser.add_argument("--no-mirror", action="store_true", help="Skip pushing main -> origin/main mirror on 'rig sync'")
-    parser.add_argument("--include", action="append", help="Filter subsystems: zsh, starship, git, gemini, skills, plugins, dotfiles")
+    parser.add_argument("--include", action="append", help="Filter subsystems: zsh, starship, git, gemini, skills, dotfiles")
     parser.add_argument("--exclude", action="append", help="Exclude specific subsystems")
     parser.add_argument("--pull", action="store_true", help="Run git pull before applying")
     parser.add_argument("--push", action="store_true", help="Commit and push after mutations")

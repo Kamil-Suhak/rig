@@ -37,6 +37,7 @@ Scope {
     property var cbEntries: []
     property var agyData: ({ agy: [], ask: [] })
     property var agyUsage: null
+    property real agyUsageFetchedAt: 0
     property bool agyUsageLoading: false
     property string agyUsageError: ""
     property var trackedAgyWinAddrs: ({})
@@ -218,7 +219,10 @@ Scope {
         if (activeMode === "cb") cbProc.running = true
         else if (activeMode === "agy") {
             agyProc.running = true
-            if (agyUsage === null) refreshAgyUsage()
+            var usageStale = agyUsage === null
+                || (Date.now() - agyUsageFetchedAt) > 120000
+                || (agyUsage.weeklyResetMs > 0 && Date.now() >= agyUsage.weeklyResetMs)
+            if (usageStale) refreshAgyUsage()
             if (agyUpdateText === "" || agyUpdateAvailable) refreshAgyUpdate()
             refreshAgyRc()
         }
@@ -647,8 +651,10 @@ Scope {
                         weeklyPct: weekly,
                         fiveHPct: fiveH,
                         perDayPct: perDayPct,
-                        daysLeft: daysLeft
+                        daysLeft: daysLeft,
+                        weeklyResetMs: weeklyResetMs
                     }
+                    dockScope.agyUsageFetchedAt = Date.now()
                     dockScope.agyUsageError = ""
                 } catch (e) {
                     if (!dockScope.agyUsage) {

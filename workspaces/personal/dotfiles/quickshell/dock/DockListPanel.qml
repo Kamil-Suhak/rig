@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import ".."
 
 ColumnLayout {
@@ -653,8 +654,12 @@ ColumnLayout {
                 }
 
                 Image {
-                    visible: (modelData.thumb || "") === "" && (modelData.icon || "") !== ""
-                    source: modelData.icon ? ("image://icon/" + modelData.icon) : ""
+                    id: rowIconImg
+                    readonly property string resolvedIcon: (modelData.thumb || "") === "" && (modelData.icon || "") !== ""
+                        ? Quickshell.iconPath(modelData.icon, true)
+                        : ""
+                    visible: resolvedIcon !== "" && status !== Image.Error
+                    source: resolvedIcon
                     Layout.preferredWidth: 20
                     Layout.preferredHeight: 20
                     sourceSize: Qt.size(20, 20)
@@ -662,8 +667,8 @@ ColumnLayout {
                 }
 
                 Text {
-                    visible: (modelData.thumb || "") === "" && (modelData.icon || "") === "" && (modelData.glyph || "") !== ""
-                    text: modelData.glyph || ""
+                    visible: (modelData.thumb || "") === "" && !rowIconImg.visible && ((modelData.glyph || "") !== "" || (modelData.icon || "") !== "")
+                    text: (modelData.glyph || "") !== "" ? modelData.glyph : "󰀻"
                     font.family: Theme.fontFamily
                     font.pixelSize: 15
                     color: modelData.accent || Theme.cyan

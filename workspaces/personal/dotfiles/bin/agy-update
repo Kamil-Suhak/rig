@@ -2,6 +2,8 @@
 set -euo pipefail
 
 check_only=0
+changelog_only=0
+changelog_tag=""
 pkg_dir=""
 
 usage() {
@@ -9,10 +11,12 @@ usage() {
 Usage: agy-update [OPTIONS] [PKG_DIR]
 
 Check for antigravity-cli updates from GitHub releases and build/install via PKGBUILD.
+Prints AI-curated changelog highlights after a successful update or on demand.
 
 Options:
-  -c, --check   Check if an update is available without installing
-  -h, --help    Show this help message
+  -c, --check               Check if an update is available without installing
+  -l, --changelog [TAG]     Show curated changelog highlights (default: latest release)
+  -h, --help                Show this help message
 EOF
 }
 
@@ -21,6 +25,15 @@ while [[ $# -gt 0 ]]; do
     -c|--check)
       check_only=1
       shift
+      ;;
+    -l|--changelog|--highlights)
+      changelog_only=1
+      if [[ $# -ge 2 && "$2" != -* && ! -d "$2" ]]; then
+        changelog_tag="$2"
+        shift 2
+      else
+        shift
+      fi
       ;;
     -h|--help)
       usage
@@ -37,6 +50,64 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+show_changelog_highlights() {
+  local from_ver="${1:-}"
+  local to_ver="${2:-}"
+  local repo="google-antigravity/antigravity-cli"
+  local ask_helper="${RIG_ROOT:-$HOME/code/projects/rig}/configs/bin/ask-helper"
+  local notes=""
+
+  if [[ -n "$from_ver" && "$from_ver" != "none" && "$from_ver" != "$to_ver" ]]; then
+    local tags tag body count=0
+    tags="$(gh release list --repo "$repo" --limit 10 --json tagName -q '.[].tagName' 2>/dev/null || true)"
+    while IFS= read -r tag; do
+      [[ -z "$tag" ]] && continue
+      local clean="${tag#v}"
+      [[ "$clean" == "$from_ver" ]] && break
+      body="$(gh release view "$tag" --repo "$repo" --json body -q .body 2>/dev/null || true)"
+      if [[ -n "$body" ]]; then
+        notes+=$'\n'"## ${tag}"$'\n'"${body}"$'\n'
+        count=$((count + 1))
+        [[ "$count" -ge 5 ]] && break
+      fi
+    done <<< "$tags"
+  fi
+
+  if [[ -z "$notes" ]]; then
+    local target_args=()
+    [[ -n "$to_ver" ]] && target_args=("$to_ver")
+    local tag_name body
+    tag_name="$(gh release view "${target_args[@]}" --repo "$repo" --json tagName -q .tagName 2>/dev/null || true)"
+    body="$(gh release view "${target_args[@]}" --repo "$repo" --json body -q .body 2>/dev/null || true)"
+    if [[ -z "$body" ]]; then
+      echo "Could not fetch release notes from $repo." >&2
+      return 1
+    fi
+    notes="## ${tag_name:-$to_ver}"$'\n'"${body}"
+  fi
+
+  local heading="${to_ver:-latest}"
+  if [[ -n "$from_ver" && "$from_ver" != "none" && "$from_ver" != "$to_ver" ]]; then
+    heading="${from_ver} -> ${to_ver}"
+  fi
+
+  echo ""
+  echo "=== antigravity-cli changelog highlights (${heading}) ==="
+  if [[ -f "$ask_helper" ]]; then
+    local prompt="Summarize the most noteworthy highlights from these antigravity-cli release notes for an Arch Linux CLI + remote-control user. Group into at most 2-3 short sections (e.g. Highlights, Notable Fixes) with concise, scannable bullet points (max 8 bullets total). Skip Windows/macOS-only or trivial internal items unless critical. No preamble or sign-off."
+    if printf '%s\n' "$notes" | "${RIG_PYTHON:-python3}" "$ask_helper" run --engine agy "$prompt"; then
+      return 0
+    fi
+    echo "(ask curation unavailable; showing raw release notes)" >&2
+  fi
+  printf '%s\n' "$notes"
+}
+
+if [[ "$changelog_only" -eq 1 ]]; then
+  show_changelog_highlights "" "$changelog_tag"
+  exit $?
+fi
 
 pkg_dir="${pkg_dir:-$HOME/code/agy-downloads/antigravity-cli}"
 pkgbuild="$pkg_dir/PKGBUILD"
@@ -125,3 +196,5 @@ if systemctl --user is-active --quiet antigravity-cli-daemon.service; then
   agy remote-control stop || true
   agy remote-control start
 fi
+
+show_changelog_highlights "$current" "$latest" || true

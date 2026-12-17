@@ -413,7 +413,7 @@ def call_gemini_decisions(
     if isinstance(input_data, str) and len(input_data) > max_chars:
         raise RuntimeError(f"Decide input exceeds {max_chars} chars ({len(input_data)}).")
 
-    payload_bytes = json.dumps({"model": "gemini-decision-1", "input": input_data, "questions": questions}).encode("utf-8")
+    payload_bytes = json.dumps({"model": "gemini-decision-2", "input": input_data, "questions": questions}).encode("utf-8")
     if len(payload_bytes) > max_bytes:
         raise RuntimeError(f"Decide payload exceeds {max_bytes} bytes ({len(payload_bytes)}).")
 

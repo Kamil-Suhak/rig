@@ -569,7 +569,7 @@ class TestClipboardJwtAndDecide(unittest.TestCase):
             self.assertIn("86%", res.stdout)
             self.assertIn("fast 86%", res.stdout)
             self.assertEqual(len(captured_requests), 1)
-            self.assertEqual(captured_requests[0]["model"], "gemini-decision-1")
+            self.assertEqual(captured_requests[0]["model"], "gemini-decision-2")
             self.assertIn("Latency matters most", captured_requests[0]["input"])
         finally:
             server.shutdown()

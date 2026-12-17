@@ -188,6 +188,24 @@ cmd_watchdog() {
       agy remote-control start >/dev/null 2>&1 || true
     fi
   fi
+  # Self-heal upstream Wi-Fi drops (e.g. CONNECTED_SITE) after 2 consecutive failures
+  local wifi_fail_file="${RUNTIME_DIR}/rig-wifi-fail-count"
+  if ping -c1 -W2 1.1.1.1 >/dev/null 2>&1; then
+    rm -f "$wifi_fail_file"
+  elif command -v nmcli >/dev/null 2>&1; then
+    local fails=0
+    [[ -r "$wifi_fail_file" ]] && fails="$(cat "$wifi_fail_file" 2>/dev/null || echo 0)"
+    [[ "$fails" =~ ^[0-9]+$ ]] || fails=0
+    fails=$((fails + 1))
+    if (( fails >= 2 )); then
+      rm -f "$wifi_fail_file"
+      nmcli radio wifi off >/dev/null 2>&1 || true
+      sleep 3
+      nmcli radio wifi on >/dev/null 2>&1 || true
+    else
+      printf '%s\n' "$fails" > "$wifi_fail_file"
+    fi
+  fi
 }
 
 cmd_status() {

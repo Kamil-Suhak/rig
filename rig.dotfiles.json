@@ -120,6 +120,16 @@
           "localTarget": "~/.local/bin/agy-rc-notify"
         },
         {
+          "name": "qs-crash-notify",
+          "repoSubpath": "bin/qs-crash-notify",
+          "localTarget": "~/.local/bin/qs-crash-notify"
+        },
+        {
+          "name": "quickshell-service",
+          "repoSubpath": "systemd/user/quickshell.service",
+          "localTarget": "~/.config/systemd/user/quickshell.service"
+        },
+        {
           "name": "aur-safe",
           "repoSubpath": "bin/aur-safe",
           "localTarget": "~/.local/bin/aur-safe"

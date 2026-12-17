@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Notify when Quickshell crashes and offer a button to inspect the previous session log.
+set -euo pipefail
+
+reason="${1:-crash}"
+exit_code="${2:-}"
+exit_status="${3:-}"
+
+# Give Quickshell's notification daemon a moment to come back up after systemd restart
+sleep 2.5
+
+# Find the most recent dead Quickshell log (second newest dir in by-id; newest is the restarted instance)
+by_id_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/quickshell/by-id"
+prev_log=""
+if [[ -d "$by_id_dir" ]]; then
+  mapfile -t dirs < <(ls -1t "$by_id_dir" 2>/dev/null || true)
+  if [[ "${#dirs[@]}" -ge 2 && -f "$by_id_dir/${dirs[1]}/log.qslog" ]]; then
+    prev_log="$by_id_dir/${dirs[1]}/log.qslog"
+  elif [[ "${#dirs[@]}" -ge 1 && -f "$by_id_dir/${dirs[0]}/log.qslog" ]]; then
+    prev_log="$by_id_dir/${dirs[0]}/log.qslog"
+  fi
+fi
+
+detail="reason: ${reason}"
+[[ -n "$exit_status" ]] && detail+=" (${exit_code:+${exit_code}/}${exit_status})"
+
+action="$(notify-send \
+  -u critical \
+  -a "Quickshell" \
+  -A "logs=Open Logs" \
+  "Quickshell crashed & restarted" \
+  "${detail}" 2>/dev/null || true)"
+
+if [[ "$action" == "logs" && -n "$prev_log" ]]; then
+  exec ghostty -e bash -c "qs log -r '*.debug=true' -t 120 $(printf '%q' "$prev_log"); printf '\n[Press Enter to close] '; read -r _"
+fi

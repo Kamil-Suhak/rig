@@ -90,8 +90,7 @@ hl.monitor({
 -- See https://wiki.hypr.land/configuring/core/autostart/
 
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
-    hl.exec_cmd("qs -p ~/.config/quickshell")
+    hl.exec_cmd("sh -c 'dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user restart quickshell.service'")
     hl.exec_cmd("hypridle")
     hl.exec_cmd("hyprpaper")
     hl.exec_cmd("clipse -listen")
@@ -262,6 +261,8 @@ hl.config({
         force_default_wallpaper = 0,    -- Set to 0 or 1 to disable the anime mascot wallpapers
         disable_hyprland_logo   = true, -- If true disables the random hyprland logo / anime girl background. :(
         session_lock_xray       = true, -- Keep rendering desktop behind WlSessionLock for smooth unlock dissolve
+        key_press_enables_dpms  = true, -- Always allow waking DPMS via keyboard even if hypridle is stopped
+        mouse_move_enables_dpms = true, -- Always allow waking DPMS via mouse/touchpad even if hypridle is stopped
     },
     render = {
         cm_auto_hdr    = 0,

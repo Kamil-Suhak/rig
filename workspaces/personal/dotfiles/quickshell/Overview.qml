@@ -20,6 +20,7 @@ Scope {
     }
 
     readonly property var workspacesList: {
+        if (!ovScope.open) return []
         var wsRaw = Hyprland.workspaces ? Hyprland.workspaces.values : []
         var winsRaw = Hyprland.toplevels ? Hyprland.toplevels.values : []
         var out = []
@@ -162,9 +163,9 @@ Scope {
                                 clip: true
 
                                 ScreencopyView {
-                                    visible: modelData.previewWin && modelData.previewWin.wayland
+                                    visible: ovScope.open && modelData.previewWin && modelData.previewWin.wayland
                                     anchors.fill: parent
-                                    captureSource: (modelData.previewWin && modelData.previewWin.wayland) ? modelData.previewWin.wayland : null
+                                    captureSource: (ovScope.open && modelData.previewWin && modelData.previewWin.wayland) ? modelData.previewWin.wayland : null
                                     live: ovScope.open
                                 }
 

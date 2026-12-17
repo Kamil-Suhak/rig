@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _rig_common import ctext  # noqa: E402
+from _rig_common import ctext, load_gemini_api_key  # noqa: E402
 
 SETTINGS_PATH = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
 RIG_ENV_CONF = Path.home() / ".config" / "environment.d" / "rig.conf"
@@ -33,17 +33,7 @@ def save_settings(data: dict, path: Path = SETTINGS_PATH) -> None:
 
 
 def read_rig_env_key() -> str:
-    if not RIG_ENV_CONF.is_file():
-        return ""
-    for line in RIG_ENV_CONF.read_text(encoding="utf-8", errors="ignore").splitlines():
-        s = line.strip()
-        if not s or s.startswith("#"):
-            continue
-        if s.startswith("export "):
-            s = s[7:].strip()
-        if s.startswith("GEMINI_API_KEY="):
-            return s.split("=", 1)[1].strip().strip('"').strip("'")
-    return ""
+    return load_gemini_api_key(env={}, config_path=RIG_ENV_CONF)
 
 
 def current_mode(data: dict) -> str:

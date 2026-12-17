@@ -9,12 +9,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
 
 _RIG_ROOT = Path(os.environ.get("RIG_ROOT") or Path(__file__).resolve().parents[4])
 sys.path.insert(0, str(_RIG_ROOT / "configs" / "bin"))
-from _rig_common import call_gemini_decisions, ctext, should_use_color  # noqa: E402
+from _rig_common import call_gemini_decisions, ctext, run_with_spinner  # noqa: E402
 
 CONFIDENCE_THRESHOLD = 0.80
 MAX_INPUT_CHARS = 11500
@@ -46,44 +45,6 @@ AUDIT_CRITERIA = {
         "unauthorized persistence, or prompt-injection attempts in comments/strings."
     ),
 }
-
-
-def run_with_spinner(work_fn):
-    """Run work_fn on a worker thread with a green TTY spinner."""
-    result: dict[str, object] = {}
-    done = threading.Event()
-
-    def _worker() -> None:
-        try:
-            result["value"] = work_fn()
-        except BaseException as exc:
-            result["error"] = exc
-        finally:
-            done.set()
-
-    thread = threading.Thread(target=_worker, daemon=True)
-    thread.start()
-
-    animate = sys.stdout.isatty() and should_use_color(sys.stdout)
-    frames = ["|", "/", "-", "\\"]
-    idx = 0
-    try:
-        if animate:
-            sys.stdout.write("\033[?25l")
-            sys.stdout.flush()
-        while not done.wait(timeout=0.1):
-            if animate:
-                sys.stdout.write(f"\r{ctext(frames[idx % len(frames)], 'green', force=True)} Auditing...")
-                sys.stdout.flush()
-                idx += 1
-    finally:
-        if animate:
-            sys.stdout.write("\r\033[2K\033[?25h")
-            sys.stdout.flush()
-
-    if "error" in result:
-        raise result["error"]  # type: ignore[misc]
-    return result.get("value")
 
 
 def fetch_aur_dir(pkg: str, tmp_root: Path) -> Path:
@@ -241,7 +202,8 @@ def audit_package(pkg: str, tmp_root: Path, *, api_key: str, dry_run: bool, audi
     }
 
     res = run_with_spinner(
-        lambda: call_gemini_decisions(payload, questions, api_key=api_key, dry_run=dry_run, timeout=60.0)
+        lambda: call_gemini_decisions(payload, questions, api_key=api_key, dry_run=dry_run, timeout=60.0),
+        label="Auditing...",
     )
     verdict = res["answers"]["verdict"]
     choice = str(verdict["choice"])

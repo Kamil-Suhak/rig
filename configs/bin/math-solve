@@ -11,6 +11,9 @@ import sys
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _rig_common import load_gemini_api_key  # noqa: E402
+
 PROMPT = (
     "Read the handwritten math expression or equation in this image and solve it. "
     "Return ONLY valid JSON with keys: "
@@ -19,25 +22,6 @@ PROMPT = (
     '"steps" (string, brief 1-2 line explanation), '
     '"error" (string, empty if solved, or brief reason if unreadable/not math).'
 )
-
-
-def load_gemini_key() -> str:
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if key:
-        return key
-    conf = pathlib.Path.home() / ".config/environment.d/rig.conf"
-    if conf.exists():
-        for line in conf.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.startswith("export "):
-                line = line[7:].strip()
-            if line.startswith("GEMINI_API_KEY="):
-                val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                if val:
-                    return val
-    return ""
 
 
 def extract_json(text: str) -> dict:
@@ -122,7 +106,7 @@ def main() -> int:
         print(json.dumps({"expression": "", "result": "", "steps": "", "error": "Image not found"}))
         return 1
 
-    api_key = load_gemini_key()
+    api_key = load_gemini_api_key()
     if api_key:
         try:
             out = solve_with_gemini(image_path.read_bytes(), api_key)

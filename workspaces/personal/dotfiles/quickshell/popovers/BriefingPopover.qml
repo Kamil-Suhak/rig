@@ -8,6 +8,7 @@ import ".."
 
 PanelWindow {
     id: root
+    readonly property string homeDir: Quickshell.env("HOME")
     property bool open: false
     signal dismissed()
     signal toggleRequested()
@@ -31,7 +32,7 @@ PanelWindow {
     function refresh(force) {
         if (loading) return
         loading = true
-        fetchProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/briefing-fetch"].concat(force ? ["--force"] : [])
+        fetchProc.command = ["python3", root.homeDir + "/code/projects/rig/configs/bin/briefing-fetch"].concat(force ? ["--force"] : [])
         fetchProc.running = true
     }
 

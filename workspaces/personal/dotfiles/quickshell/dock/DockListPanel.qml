@@ -173,7 +173,7 @@ ColumnLayout {
                     if (dock.agyUpdateAvailable) {
                         dock.agyUpdateAvailable = false
                         dock.agyUpdateText = ""
-                        dock.spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "/home/kamils/.local/bin/agy-update; printf '\\n[Press Enter to close] '; read -r _"])
+                        dock.spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "\"$1\"; printf '\\n[Press Enter to close] '; read -r _", "sh", Quickshell.env("HOME") + "/.local/bin/agy-update"])
                         dock.closeDock()
                     } else {
                         dock.refreshAgyUpdate()

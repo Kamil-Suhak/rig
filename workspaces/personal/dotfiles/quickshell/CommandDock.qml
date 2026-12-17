@@ -10,6 +10,9 @@ import "dock/DockDetectors.js" as Detectors
 Scope {
     id: dockScope
 
+    readonly property string homeDir: Quickshell.env("HOME")
+    readonly property string rigBin: homeDir + "/code/projects/rig/configs/bin"
+
     property bool open: false
     property bool animOpen: false
     property bool openedByEdge: false
@@ -259,20 +262,20 @@ Scope {
         ggEmailBody = ""
         ggEmailSubject = ""
         ggEmailUrl = ""
-        ggEmailProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/gg-helper", "email", threadId]
+        ggEmailProc.command = ["python3", dockScope.rigBin + "/gg-helper", "email", threadId]
         ggEmailProc.running = true
     }
 
     function downloadGgFile(fileId, name, mime) {
         if (!fileId) return
         ggStatusMsg = "Downloading " + name + "..."
-        ggDownloadProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/gg-helper", "download", fileId, name, mime || ""]
+        ggDownloadProc.command = ["python3", dockScope.rigBin + "/gg-helper", "download", fileId, name, mime || ""]
         ggDownloadProc.running = true
     }
 
     Process {
         id: ggFetchProc
-        command: ["python3", "/home/kamils/code/projects/rig/configs/bin/gg-helper", "fetch"]
+        command: ["python3", dockScope.rigBin + "/gg-helper", "fetch"]
         stdout: StdioCollector {
             onStreamFinished: {
                 dockScope.ggLoading = false
@@ -332,8 +335,8 @@ Scope {
         if (briefLoading) return
         briefLoading = true
         briefProc.command = force
-            ? ["python3", "/home/kamils/code/projects/rig/configs/bin/briefing-fetch", "--force"]
-            : ["python3", "/home/kamils/code/projects/rig/configs/bin/briefing-fetch"]
+            ? ["python3", dockScope.rigBin + "/briefing-fetch", "--force"]
+            : ["python3", dockScope.rigBin + "/briefing-fetch"]
         briefProc.running = true
     }
 
@@ -467,7 +470,7 @@ Scope {
 
     Process {
         id: agyProc
-        command: ["python3", "/home/kamils/code/projects/rig/configs/bin/agy-picker", "--json"]
+        command: ["python3", dockScope.rigBin + "/agy-picker", "--json"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -543,7 +546,7 @@ Scope {
 
     Process {
         id: agyUpdateProc
-        command: ["/home/kamils/.local/bin/agy-update", "-c"]
+        command: [dockScope.homeDir + "/.local/bin/agy-update", "-c"]
         stdout: StdioCollector {
             onStreamFinished: {
                 dockScope.agyUpdateLoading = false
@@ -667,7 +670,7 @@ Scope {
 
     Process {
         id: wsProc
-        command: ["python3", "/home/kamils/code/projects/rig/configs/bin/workset-picker", "--list"]
+        command: ["python3", dockScope.rigBin + "/workset-picker", "--list"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
@@ -704,7 +707,7 @@ Scope {
 
     Process {
         id: wpProc
-        command: ["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "status", "--json"]
+        command: ["python3", dockScope.rigBin + "/wallpaper-rotate", "status", "--json"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -750,7 +753,7 @@ Scope {
 
     Process {
         id: grabCaptureProc
-        command: ["python3", "/home/kamils/code/projects/rig/configs/bin/grab-helper", "capture"]
+        command: ["python3", dockScope.rigBin + "/grab-helper", "capture"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -1219,7 +1222,7 @@ Scope {
         askOutput = ""
         askLoading = true
         askProc.lastExitCode = 0
-        askProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/grab-helper", "ocr", grabImagePath]
+        askProc.command = ["python3", dockScope.rigBin + "/grab-helper", "ocr", grabImagePath]
         askProc.running = true
     }
 
@@ -1238,7 +1241,7 @@ Scope {
         askOutput = ""
         askLoading = true
         askProc.lastExitCode = 0
-        askProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/grab-helper", "ask", grabImagePath, q]
+        askProc.command = ["python3", dockScope.rigBin + "/grab-helper", "ask", grabImagePath, q]
         askProc.running = true
     }
 
@@ -1249,7 +1252,7 @@ Scope {
         askOutput = ""
         askLoading = true
         askProc.lastExitCode = 0
-        askProc.command = ["python3", "/home/kamils/code/projects/rig/configs/bin/ask-helper", "run", "--engine", "agy", "--", q]
+        askProc.command = ["python3", dockScope.rigBin + "/ask-helper", "run", "--engine", "agy", "--", q]
         askProc.running = true
     }
 
@@ -1287,7 +1290,7 @@ Scope {
         else if (cmdStr === "/lock") { closeDock(); openLock() }
         else if (cmdStr === "/vc") {
             closeDock()
-            spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "python3 /home/kamils/code/projects/rig/configs/bin/ask-helper run --engine agy --vault-cleanup; printf '\\n[Press Enter to close] '; read -r _"])
+            spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "python3 \"$1\" run --engine agy --vault-cleanup; printf '\\n[Press Enter to close] '; read -r _", "sh", dockScope.rigBin + "/ask-helper"])
         } else if (cmdStr === "/update") {
             closeDock()
             spawnCmd(["ghostty", "-e", "/bin/sh", "-c", "~/.local/bin/aur-safe"])
@@ -1296,21 +1299,21 @@ Scope {
 
     function runWpAction(actionName, wpPath) {
         if (actionName === "fav") {
-            if (wpPath) spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav", wpPath])
-            else spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "fav"])
+            if (wpPath) spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "fav", wpPath])
+            else spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "fav"])
         } else if (actionName === "next") {
-            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "next"])
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "next"])
         } else if (actionName === "toggle") {
-            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "toggle"])
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "toggle"])
         } else if (actionName === "setFolder" && wpPath) {
-            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", wpPath])
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", wpPath])
         } else if (actionName === "cycleFolder") {
             var fList = wpData.folders || ["all"]
             var curF = wpData.folder || "all"
             var nextF = fList[(fList.indexOf(curF) + 1) % fList.length]
-            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", nextF])
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", nextF])
         } else if (actionName === "set" && wpPath) {
-            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "set", wpPath])
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "set", wpPath])
         }
         wpReloadTimer.restart()
     }
@@ -1404,7 +1407,7 @@ Scope {
             var ag = it.agyItem
             if (actionName === "delete" && ag.id !== "__new__") {
                 var delCmd = ag.source === "ask"
-                    ? ["env", "HOME=/home/kamils/.local/share/ask-home", "agy", "conversations", "clean", "--yes", ag.id]
+                    ? ["env", "HOME=" + dockScope.homeDir + "/.local/share/ask-home", "agy", "conversations", "clean", "--yes", ag.id]
                     : ["agy", "conversations", "clean", "--yes", ag.id]
                 spawnCmd(delCmd)
                 agyReloadTimer.restart()
@@ -1412,7 +1415,7 @@ Scope {
             }
             var agyTail = ag.id === "__new__" ? ["agy"] : ["agy", "--conversation", ag.id]
             var launchCmd = ag.source === "ask"
-                ? ["ghostty", "--working-directory=" + ag.cwd, "-e", "env", "HOME=/home/kamils/.local/share/ask-home"].concat(agyTail)
+                ? ["ghostty", "--working-directory=" + ag.cwd, "-e", "env", "HOME=" + dockScope.homeDir + "/.local/share/ask-home"].concat(agyTail)
                 : ["ghostty", "--working-directory=" + ag.cwd, "-e"].concat(agyTail)
             closeDock()
             spawnCmd(launchCmd)
@@ -1422,7 +1425,7 @@ Scope {
         if (it.wsName) {
             var subcmd = actionName === "gh" ? "gh" : "open"
             closeDock()
-            spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/workset", subcmd, it.wsName])
+            spawnCmd(["python3", dockScope.rigBin + "/workset", subcmd, it.wsName])
             return
         }
 
@@ -1491,7 +1494,7 @@ Scope {
         interval: 20 * 60 * 1000
         running: true
         repeat: true
-        onTriggered: dockScope.spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "tick"])
+        onTriggered: dockScope.spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "tick"])
     }
 
     Timer {
@@ -1782,7 +1785,7 @@ Scope {
                                 var fList2 = dockScope.wpData.folders || ["all"]
                                 var curF2 = dockScope.wpData.folder || "all"
                                 var nextF2 = fList2[(fList2.indexOf(curF2) + 1) % fList2.length]
-                                dockScope.spawnCmd(["python3", "/home/kamils/code/projects/rig/configs/bin/wallpaper-rotate", "folder", nextF2])
+                                dockScope.spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", nextF2])
                                 wpReloadTimer.restart()
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "brief") {

@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _rig_common import ANSI_CODES, call_gemini_decisions, normalize_legacy_flags, read_config_lines, should_use_color  # noqa: E402
+from _rig_common import ANSI_CODES, Spinner, call_gemini_decisions, normalize_legacy_flags, read_config_lines, should_use_color  # noqa: E402
 
 SELECTOR_TOKEN_RE = re.compile(r"^(?:\d+|[~@]?\d+\.\.[~@]?\d+|[~@]\d+)$")
 
@@ -273,7 +273,6 @@ def stream_ask_process(
 ) -> tuple[int, str | None]:
     """Launch ask backend CLI, show spinner until first output, and stream assistant response."""
     interactive_out = sys.stdout.isatty()
-    animate = sys.stderr.isatty() and should_use_color(sys.stderr)
     exe_name = Path(executable).stem
 
     try:
@@ -303,7 +302,6 @@ def stream_ask_process(
 
     state = {
         "header_shown": False,
-        "cursor_hidden": False,
         "ended_with_newline": True,
         "last_step": None,
         "saw_delta": False,
@@ -311,18 +309,16 @@ def stream_ask_process(
         "stream_error": None,
     }
     line_buf: list[str] = []
-    stop_spinner = threading.Event()
-
-    def _clear_spinner() -> None:
-        if animate and state["cursor_hidden"]:
-            sys.stderr.write("\r\033[2K\033[?25h")
-            sys.stderr.flush()
-            state["cursor_hidden"] = False
+    spinner = Spinner(
+        frames=("●∙∙∙∙", "∙●∙∙∙", "∙∙●∙∙", "∙∙∙●∙", "∙∙∙∙●"),
+        color="cyan",
+        interval=0.14,
+        stream=sys.stderr,
+    )
 
     def _show_header() -> None:
         if not state["header_shown"]:
-            stop_spinner.set()
-            _clear_spinner()
+            spinner.stop()
             sys.stderr.write(f"\n{_ce(sys.stderr, '▸ ask', 'cyan')} {_ce(sys.stderr, f'({label})', 'gray')}\n")
             sys.stderr.flush()
             state["header_shown"] = True
@@ -352,21 +348,7 @@ def stream_ask_process(
         if combined:
             line_buf.append(combined)
 
-    def _spinner_loop() -> None:
-        frames = ["●∙∙∙∙", "∙●∙∙∙", "∙∙●∙∙", "∙∙∙●∙", "∙∙∙∙●"]
-        idx = 0
-        if animate:
-            sys.stderr.write("\033[?25l")
-            sys.stderr.flush()
-            state["cursor_hidden"] = True
-        while not stop_spinner.wait(timeout=0.14):
-            if animate and not state["header_shown"]:
-                sys.stderr.write(f"\r\033[36m{frames[idx % len(frames)]}\033[0m ")
-                sys.stderr.flush()
-                idx += 1
-
-    spin_thread = threading.Thread(target=_spinner_loop, daemon=True)
-    spin_thread.start()
+    spinner.start()
 
     try:
         assert proc.stdout is not None
@@ -443,9 +425,7 @@ def stream_ask_process(
             _emit_line("".join(line_buf).rstrip("\r"))
             line_buf.clear()
     finally:
-        stop_spinner.set()
-        spin_thread.join(timeout=1.0)
-        _clear_spinner()
+        spinner.stop()
         if proc.poll() is None:
             proc.terminate()
         exit_code = proc.wait()

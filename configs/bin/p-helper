@@ -10,17 +10,15 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rig_common import resolve_state_home  # noqa: E402
+
 
 def frecency_path() -> Path:
     override = os.environ.get("RIG_PROJECT_FRECENCY", "").strip()
     if override:
         return Path(override)
-    state_home = os.environ.get("RIG_STATE_HOME", "").strip()
-    if state_home:
-        return Path(state_home) / "p-frecency.json"
-    xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
-    base = Path(xdg_state) if xdg_state else (Path.home() / ".local" / "state")
-    return base / "rig" / "p-frecency.json"
+    return resolve_state_home() / "p-frecency.json"
 
 
 def load_frecency(path: Path | None = None) -> dict[str, dict[str, float]]:

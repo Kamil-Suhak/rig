@@ -12,26 +12,10 @@ import urllib.request
 
 from PIL import Image
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _rig_common import load_gemini_api_key  # noqa: E402
+
 OUT_PATH = "/tmp/qs-grab.png"
-
-
-def load_gemini_key() -> str:
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if key:
-        return key
-    conf = pathlib.Path.home() / ".config/environment.d/rig.conf"
-    if conf.exists():
-        for line in conf.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.startswith("export "):
-                line = line[7:].strip()
-            if line.startswith("GEMINI_API_KEY="):
-                val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                if val:
-                    return val
-    return ""
 
 
 def sample_colors(img_path: str, count: int = 6) -> tuple[list[str], int, int]:
@@ -69,7 +53,7 @@ def cmd_capture() -> int:
 
 
 def call_gemini_vision(img_path: str, prompt: str) -> str:
-    api_key = load_gemini_key()
+    api_key = load_gemini_api_key()
     image_bytes = pathlib.Path(img_path).read_bytes()
     if api_key:
         url = (

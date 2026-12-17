@@ -11,6 +11,11 @@ import shutil
 import sys
 from pathlib import Path
 
+_BIN_DIR = Path(__file__).resolve().parent.parent / "configs" / "bin"
+if str(_BIN_DIR) not in sys.path:
+    sys.path.insert(0, str(_BIN_DIR))
+from _rig_common import resolve_state_home  # noqa: E402
+
 
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
@@ -18,22 +23,6 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def resolve_state_home(
-    state_home: str | Path | None = None,
-    home_dir: str | Path | None = None,
-) -> Path:
-    if state_home:
-        return Path(state_home)
-    env_rig = os.environ.get("RIG_STATE_HOME", "").strip()
-    if env_rig:
-        return Path(env_rig)
-    xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
-    if xdg_state:
-        return Path(xdg_state) / "rig"
-    base_home = Path(home_dir) if home_dir else Path.home()
-    return base_home / ".local" / "state" / "rig"
 
 
 def get_local_state_paths(

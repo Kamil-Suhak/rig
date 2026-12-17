@@ -9,6 +9,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+from collections.abc import Mapping
 from pathlib import Path
 
 ANSI_CODES = {
@@ -80,6 +82,87 @@ def ctext(text: str, color: str | None = None, *, force: bool = False) -> str:
 def badge(tag: str, tag_color: str, msg: str, msg_color: str | None = None) -> None:
     """Print a colored `[tag] msg` line."""
     print(f"{ctext(f'[{tag}]', tag_color)} {ctext(msg, msg_color)}")
+
+
+class Spinner:
+    """Minimal ANSI TTY spinner safe to use as a context manager or stop early."""
+
+    def __init__(
+        self,
+        *,
+        label: str = "",
+        frames: tuple[str, ...] = ("|", "/", "-", "\\"),
+        color: str = "green",
+        interval: float = 0.1,
+        stream=None,
+    ) -> None:
+        self._label = label
+        self._frames = frames
+        self._color = color
+        self._interval = interval
+        self._stream = sys.stdout if stream is None else stream
+        self._animate = hasattr(self._stream, "isatty") and self._stream.isatty() and should_use_color(self._stream)
+        self._stop_event = threading.Event()
+        self._lock = threading.Lock()
+        self._active = False
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> Spinner:
+        if not self._animate:
+            return self
+        with self._lock:
+            if self._active:
+                return self
+            self._stop_event.clear()
+            self._stream.write("\033[?25l")
+            self._stream.flush()
+            self._active = True
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+        return self
+
+    def _loop(self) -> None:
+        idx = 0
+        while not self._stop_event.wait(timeout=self._interval):
+            with self._lock:
+                if not self._active:
+                    return
+                frame = ctext(self._frames[idx % len(self._frames)], self._color, force=True)
+                self._stream.write(f"\r{frame} {self._label}")
+                self._stream.flush()
+            idx += 1
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
+        self._thread = None
+        with self._lock:
+            if self._active:
+                self._stream.write("\r\033[2K\033[?25h")
+                self._stream.flush()
+                self._active = False
+
+    def __enter__(self) -> Spinner:
+        return self.start()
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.stop()
+
+
+def run_with_spinner(
+    work_fn,
+    *,
+    label: str = "",
+    frames: tuple[str, ...] = ("|", "/", "-", "\\"),
+    color: str = "green",
+    interval: float = 0.1,
+    stream=None,
+):
+    """Run work_fn while showing a TTY spinner on stream."""
+    with Spinner(label=label, frames=frames, color=color, interval=interval, stream=stream):
+        return work_fn()
 
 
 def normalize_legacy_flags(argv: list[str], extra_map: dict[str, str] | None = None) -> list[str]:
@@ -291,13 +374,49 @@ def resolve_rig_root() -> Path:
     return Path(__file__).resolve().parent.parent.parent
 
 
-def resolve_state_home() -> Path:
+def resolve_state_home(
+    state_home: str | Path | None = None,
+    home_dir: str | Path | None = None,
+) -> Path:
     """Return active RIG local state directory."""
-    if os.environ.get("RIG_STATE_HOME"):
-        return Path(os.environ["RIG_STATE_HOME"]).expanduser()
-    xdg = os.environ.get("XDG_STATE_HOME")
-    base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "state"
-    return base / "rig"
+    if state_home:
+        return Path(state_home).expanduser()
+    env_rig = os.environ.get("RIG_STATE_HOME", "").strip()
+    if env_rig:
+        return Path(env_rig).expanduser()
+    xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+    if xdg:
+        return Path(xdg).expanduser() / "rig"
+    base_home = Path(home_dir).expanduser() if home_dir else Path.home()
+    return base_home / ".local" / "state" / "rig"
+
+
+def load_gemini_api_key(
+    env: Mapping[str, str] | None = None,
+    config_path: str | Path | None = None,
+) -> str:
+    """Load GEMINI_API_KEY from env first, then ~/.config/environment.d/rig.conf."""
+    source = os.environ if env is None else env
+    if "GEMINI_API_KEY" in source:
+        return source["GEMINI_API_KEY"].strip()
+    conf = (
+        Path(config_path).expanduser()
+        if config_path is not None
+        else Path.home() / ".config" / "environment.d" / "rig.conf"
+    )
+    if not conf.is_file():
+        return ""
+    for raw in conf.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if line.startswith("GEMINI_API_KEY="):
+            val = line.split("=", 1)[1].strip().strip('"').strip("'")
+            if val:
+                return val
+    return ""
 
 
 def resolve_project_roots_file() -> Path:
@@ -417,7 +536,7 @@ def call_gemini_decisions(
     if len(payload_bytes) > max_bytes:
         raise RuntimeError(f"Decide payload exceeds {max_bytes} bytes ({len(payload_bytes)}).")
 
-    state_root = Path(os.environ.get("RIG_STATE_HOME") or (Path.home() / ".local" / "state" / "rig")).expanduser()
+    state_root = resolve_state_home()
     usage_file = state_root / "decide-usage.json"
     from datetime import date
 

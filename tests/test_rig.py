@@ -346,7 +346,16 @@ class TestRigCli(unittest.TestCase):
             self.assertEqual(res_add_dup.returncode, 0, res_add_dup.stderr)
             self.assertIn("already in rig.apps.json", res_add_dup.stdout)
 
-            res_try = run_cli(sandbox_repo / "configs" / "bin" / "try", ["--what-if", "git"])
+            fake_bin = sandbox_repo.parent / "fake-bin"
+            fake_bin.mkdir()
+            fake_pacman = fake_bin / "pacman"
+            fake_pacman.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            fake_pacman.chmod(0o755)
+            res_try = run_cli(
+                sandbox_repo / "configs" / "bin" / "try",
+                ["--what-if", "git"],
+                env={"PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"},
+            )
             self.assertEqual(res_try.returncode, 0, res_try.stderr)
             self.assertIn("WHAT-IF", res_try.stdout)
 

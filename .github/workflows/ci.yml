@@ -17,5 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install zsh
+        run: sudo apt-get update && sudo apt-get install -y zsh
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v

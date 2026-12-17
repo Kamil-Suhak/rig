@@ -171,7 +171,7 @@ PopoverWindow {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.applyMode("server")
-                            Qt.createQmlObject('import Quickshell.Io; Process { command: ["/bin/sh", "-c", "sleep 0.7 && hyprctl dispatch dpms off >/dev/null 2>&1 || true"]; running: true }', root, "dpmsOff")
+                            Qt.createQmlObject('import Quickshell.Io; Process { command: ["hyprctl", "dispatch", "hl.dsp.dpms({action = \\"off\\"})"]; running: true }', root, "dpmsOff")
                         }
                     }
                 }

@@ -1,0 +1,7 @@
+[Unit]
+Description=Rig Server Mode Watchdog
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/hypr/scripts/power-mode.sh watchdog

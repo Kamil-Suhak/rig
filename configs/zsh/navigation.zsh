@@ -9,7 +9,7 @@ mkcd() {
     mkdir -p -- "$1" && cd -- "$1"
 }
 
-# Interactive safety guard for recursive 'rm' on critical or large directories
+# @cmd: rm — Interactive safety guard for recursive 'rm' on critical or large directories
 rm() {
     # Never interfere with non-interactive shells or piped stdin
     if [ ! -t 0 ] || [ ! -t 1 ]; then

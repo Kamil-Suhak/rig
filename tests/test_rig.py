@@ -1173,7 +1173,7 @@ class TestZshFunctionsViaBash(unittest.TestCase):
             script1 = "\n".join(
                 [
                     "set -e",
-                    "for fn in gdiff b nb lg wip unwip stashes groot mkcd p open out rerun venv ask try; do",
+                    "for fn in gdiff b nb lg wip unwip stashes groot mkcd p open lst rerun venv ask try; do",
                     '  "$fn" -h >/dev/null',
                     "done",
                     f'p --add "$(cygpath -u "{proj_parent_posix}" 2>/dev/null || echo "{proj_parent_posix}")"',

@@ -1277,7 +1277,7 @@ Scope {
         var now = new Date()
         var stamp = Qt.formatDateTime(now, "yyyy-MM-dd HH:mm")
         var line = "- **" + stamp + "** — " + clean
-        spawnCmd(["/bin/sh", "-c", "mkdir -p ~/notes/raw && printf '%s\\n' " + JSON.stringify(line) + " >> ~/notes/raw/inbox.md"])
+        spawnCmd(["/bin/sh", "-c", "mkdir -p \"$HOME/notes/raw\" && printf '%s\\n' \"$1\" >> \"$HOME/notes/raw/inbox.md\"", "sh", line])
         noteSavedMsg = "Saved to ~/notes/raw/inbox.md"
         query = ""
     }

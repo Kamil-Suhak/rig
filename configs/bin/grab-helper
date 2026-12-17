@@ -74,7 +74,7 @@ def call_gemini_vision(img_path: str, prompt: str) -> str:
     if api_key:
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"gemini-3.5-flash-lite:generateContent?key={api_key}"
+            "gemini-3.5-flash-lite:generateContent"
         )
         payload = {
             "contents": [
@@ -95,7 +95,7 @@ def call_gemini_vision(img_path: str, prompt: str) -> str:
         req = urllib.request.Request(
             url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
             method="POST",
         )
         try:

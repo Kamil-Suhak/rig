@@ -28,7 +28,7 @@ case "$choice" in
     if [ -n "${XDG_SESSION_ID:-}" ]; then
       loginctl terminate-session "$XDG_SESSION_ID"
     else
-      hyprctl dispatch exit
+      hyprctl dispatch 'hl.dsp.exit()'
     fi
     ;;
   Reboot)   systemctl reboot ;;

@@ -13,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/Kamil-Suhak/rig/zsh/bootstrap.sh | 
 Or from a local clone:
 
 ```sh
-git clone -b zsh https://github.com/Kamil-Suhak/rig.git ~/code/projects/rig
+git clone https://github.com/Kamil-Suhak/rig.git ~/code/projects/rig
 cd ~/code/projects/rig
 ./bootstrap.sh --workspace personal   # or: --workspace rbc --mode terminal
 ```

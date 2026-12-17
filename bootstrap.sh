@@ -1,13 +1,13 @@
 #!/usr/bin/env sh
 # One-line bootstrapper for rig on Arch Linux and Arch WSL2.
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/Kamil-Suhak/rig/zsh/bootstrap.sh | sh -s -- --workspace personal
+#   curl -fsSL https://raw.githubusercontent.com/Kamil-Suhak/rig/main/bootstrap.sh | sh -s -- --workspace personal
 
 set -eu
 
 REPO_OWNER="Kamil-Suhak"
 REPO_NAME="rig"
-BRANCH="zsh"
+BRANCH="main"
 TARGET_DIR="$HOME/code/projects/rig"
 WORKSPACE=""
 MODE=""

@@ -130,6 +130,16 @@
           "localTarget": "~/.config/systemd/user/quickshell.service"
         },
         {
+          "name": "rig-server-watchdog-service",
+          "repoSubpath": "systemd/user/rig-server-watchdog.service",
+          "localTarget": "~/.config/systemd/user/rig-server-watchdog.service"
+        },
+        {
+          "name": "rig-server-watchdog-timer",
+          "repoSubpath": "systemd/user/rig-server-watchdog.timer",
+          "localTarget": "~/.config/systemd/user/rig-server-watchdog.timer"
+        },
+        {
           "name": "aur-safe",
           "repoSubpath": "bin/aur-safe",
           "localTarget": "~/.local/bin/aur-safe"

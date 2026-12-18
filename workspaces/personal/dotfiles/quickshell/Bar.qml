@@ -615,15 +615,21 @@ Scope {
                         id: transitBtn
                         readonly property var nextDep: (transitPop.widgetData && transitPop.widgetData.next) ? transitPop.widgetData.next : null
                         readonly property bool isTram: !nextDep || nextDep.mode === "tram"
+                        readonly property bool nextLive: Boolean(nextDep && nextDep.isLive)
                         readonly property bool nextCancelled: Boolean(nextDep && nextDep.cancelled)
                         readonly property int nextMins: (nextDep && nextDep.minutes !== undefined && nextDep.minutes !== null) ? nextDep.minutes : -1
                         readonly property int nextDelay: (nextDep && nextDep.delayMin !== undefined && nextDep.delayMin !== null) ? nextDep.delayMin : 0
+                        readonly property string nextEtaLabel: {
+                            if (!nextDep) return ""
+                            if (nextCancelled) return "CANC"
+                            return (nextLive ? "" : "~") + transitPop.formatMins(nextMins)
+                        }
                         readonly property color etaColor: {
                             if (!nextDep) return Theme.textMuted
                             if (nextCancelled || nextDelay >= 4) return Theme.coral
                             if (nextMins <= 0) return Theme.mint
                             if (nextMins <= 3) return Theme.amber
-                            return Theme.textPrimary
+                            return nextLive ? Theme.textPrimary : Theme.textMuted
                         }
                         implicitHeight: 26
                         implicitWidth: transitRow.implicitWidth + 12
@@ -645,22 +651,20 @@ Scope {
                             Text {
                                 visible: transitBtn.nextDep !== null && !barWin.compact
                                 text: transitBtn.nextDep
-                                    ? (transitBtn.nextDep.line + " · " + (transitBtn.nextCancelled ? "CANC" : transitPop.formatMins(transitBtn.nextMins)))
+                                    ? (transitBtn.nextDep.line + " · " + transitBtn.nextEtaLabel)
                                     : ""
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeBar
-                                font.bold: transitBtn.nextMins <= 3 || transitBtn.nextCancelled
+                                font.bold: (transitBtn.nextLive && transitBtn.nextMins <= 3) || transitBtn.nextCancelled
                                 color: transitBtn.etaColor
                             }
 
                             Text {
                                 visible: transitBtn.nextDep !== null && barWin.compact
-                                text: transitBtn.nextDep
-                                    ? (transitBtn.nextCancelled ? "CANC" : transitPop.formatMins(transitBtn.nextMins))
-                                    : ""
+                                text: transitBtn.nextEtaLabel
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeSmall
-                                font.bold: transitBtn.nextMins <= 3 || transitBtn.nextCancelled
+                                font.bold: (transitBtn.nextLive && transitBtn.nextMins <= 3) || transitBtn.nextCancelled
                                 color: transitBtn.etaColor
                             }
                         }

@@ -16,6 +16,7 @@ PopoverWindow {
     property var statusData: ({ configured: false, state: "unconfigured" })
     property bool initialized: false
     property bool busy: false
+    property bool confirmClockOut: false
     property string actionError: ""
     property string selectedLocation: "remote"
     property int selectedTargetHours: 8 // 0 = open, 4, 6, 8
@@ -96,9 +97,9 @@ PopoverWindow {
         return Qt.formatDateTime(d, "HH:mm")
     }
 
-    function refresh() {
+    function refresh(preserveError) {
         if (statusProc.running) return
-        actionError = ""
+        if (!preserveError) actionError = ""
         statusProc.command = [root.billableBin, "status", "--json"]
         statusProc.running = true
     }
@@ -106,6 +107,7 @@ PopoverWindow {
     function runMutation(args) {
         if (busy || actionProc.running) return
         busy = true
+        confirmClockOut = false
         actionError = ""
         actionProc.command = [root.billableBin].concat(args)
         actionProc.running = true
@@ -119,8 +121,17 @@ PopoverWindow {
     onOpenChanged: {
         if (open) {
             tickNowMs = Date.now()
-            refresh()
+            refresh(false)
+        } else {
+            confirmClockOut = false
         }
+    }
+
+    Timer {
+        id: confirmResetTimer
+        interval: 4000
+        repeat: false
+        onTriggered: root.confirmClockOut = false
     }
 
     // 1s ticker when popover is open (HH:MM:SS); 15s when closed (bar HH:MM)
@@ -143,11 +154,25 @@ PopoverWindow {
 
     Process {
         id: statusProc
+        property bool gotValidPayload: false
+        onRunningChanged: {
+            if (running) {
+                gotValidPayload = false
+            } else {
+                root.initialized = true
+                if (!gotValidPayload && (!root.statusData || !root.statusData.configured || root.statusData.offline)) {
+                    root.statusData = { configured: true, offline: true, error: "Billable CLI unavailable" }
+                }
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 root.initialized = true
+                const raw = this.text.trim()
+                if (raw === "") return
                 try {
-                    const parsed = JSON.parse(this.text.trim())
+                    const parsed = JSON.parse(raw)
+                    statusProc.gotValidPayload = true
                     root.statusData = parsed
                     root.tickNowMs = Date.now()
                     root.statusUpdated(parsed)
@@ -161,21 +186,27 @@ PopoverWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 root.busy = false
+                let hadError = false
                 try {
                     const res = JSON.parse(this.text.trim())
                     if (res && res.ok === false) {
                         root.actionError = res.error || res.code || "Action failed"
+                        hadError = true
                     } else {
                         root.actionError = ""
                     }
-                } catch (e) {}
-                root.refresh()
+                } catch (e) {
+                    root.actionError = "Invalid response from Billable CLI"
+                    hadError = true
+                }
+                root.refresh(hadError)
             }
         }
         onRunningChanged: {
             if (!running && root.busy) {
                 root.busy = false
-                root.refresh()
+                root.actionError = "Billable CLI exited unexpectedly"
+                root.refresh(true)
             }
         }
     }
@@ -523,7 +554,7 @@ PopoverWindow {
             ColumnLayout {
                 visible: root.isClockedIn
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 12
 
                 // Target Adjustment Strip (only when an active target exists)
                 RowLayout {
@@ -589,16 +620,22 @@ PopoverWindow {
                     }
                 }
 
-                // Single Primary CTA
+                // Single Primary CTA (2-click inline confirmation prevents accidental clock-out)
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 36
                     radius: Theme.radiusPill
-                    color: root.busy ? Theme.bgElevated : (outBtnMouse.containsMouse ? Qt.lighter(Theme.coral, 1.12) : Theme.coral)
+                    color: root.busy
+                        ? Theme.bgElevated
+                        : (root.confirmClockOut
+                            ? (outBtnMouse.containsMouse ? Qt.lighter(Theme.amber, 1.1) : Theme.amber)
+                            : (outBtnMouse.containsMouse ? Qt.lighter(Theme.coral, 1.12) : Theme.coral))
 
                     Text {
                         anchors.centerIn: parent
-                        text: root.busy ? "Clocking out…" : "Clock Out"
+                        text: root.busy
+                            ? "Clocking out…"
+                            : (root.confirmClockOut ? "Click again to Clock Out" : "Clock Out")
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeSmall
                         font.bold: true
@@ -611,7 +648,16 @@ PopoverWindow {
                         hoverEnabled: true
                         enabled: !root.busy
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.runMutation(["out", "--source", "desktop_widget", "--json"])
+                        onClicked: {
+                            if (!root.confirmClockOut) {
+                                root.confirmClockOut = true
+                                confirmResetTimer.restart()
+                            } else {
+                                confirmResetTimer.stop()
+                                root.confirmClockOut = false
+                                root.runMutation(["out", "--source", "desktop_widget", "--json"])
+                            }
+                        }
                     }
                 }
             }

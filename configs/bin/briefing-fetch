@@ -1,29 +1,56 @@
 #!/usr/bin/env python3
-"""Fetch and cache RSS/Atom news items for Quickshell BriefingPopover."""
+"""Fetch and cache RSS/Atom/PoE2 news items for Quickshell BriefingPopover."""
 
 from __future__ import annotations
 
 import argparse
 import email.utils
+import html
 import json
+import os
+import re
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-DEFAULT_FEEDS = [
+POE2_INTERNAL_API_URL = "https://pathofexile2.com/internal-api/news"
+POE2_SITE_NEWS_URL = "https://pathofexile2.com/news"
+
+DEFAULT_FEEDS: list[dict[str, Any]] = [
     {"id": "arch", "label": "Arch", "url": "https://archlinux.org/feeds/news/"},
-    {"id": "deepmind", "label": "DeepMind", "url": "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/rss/"},
-    {"id": "poe2", "label": "PoE 2", "url": "https://www.pathofexile.com/news/rss", "include": ["path of exile 2", "poe 2", "poe2"]},
+    {
+        "id": "deepmind",
+        "label": "DeepMind",
+        "url": "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/rss/",
+    },
+    {
+        "id": "poe2",
+        "label": "PoE 2",
+        "type": "poe2",
+        "fallbackUrl": POE2_INTERNAL_API_URL,
+        "siteUrl": POE2_SITE_NEWS_URL,
+    },
 ]
 
 CACHE_PATH = Path.home() / ".cache" / "rig" / "briefing.json"
+SEEN_PATH = Path.home() / ".cache" / "rig" / "briefing-seen.json"
 CONFIG_PATH = Path.home() / ".config" / "rig" / "briefing.json"
 CACHE_TTL = 900  # 15 minutes
+MAX_SEEN = 200
+SUMMARY_MAX_LEN = 140
+
+_SCRIPT_STYLE_RE = re.compile(r"<(?:script|style)\b[^>]*>.*?</(?:script|style)>", re.IGNORECASE | re.DOTALL)
+_TAG_RE = re.compile(r"<[^>]+>")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?\)])")
+_SPACE_AFTER_OPEN_RE = re.compile(r"(\()\s+")
+_ORDINAL_RE = re.compile(r"(\d+)(?:st|nd|rd|th)\b", re.IGNORECASE)
+_TRAILING_UTC_RE = re.compile(r"\s+UTC$", re.IGNORECASE)
 
 
-def _parse_date(raw: str) -> float:
+def _parse_date(raw: str | None) -> float:
     s = (raw or "").strip()
     if not s:
         return 0.0
@@ -36,59 +63,139 @@ def _parse_date(raw: str) -> float:
         pass
     try:
         iso = s.replace("Z", "+00:00")
-        return datetime.fromisoformat(iso).timestamp()
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
     except Exception:
-        return 0.0
+        pass
+    cleaned = _TRAILING_UTC_RE.sub(" GMT", _ORDINAL_RE.sub(r"\1", s))
+    try:
+        dt = email.utils.parsedate_to_datetime(cleaned)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        pass
+    for fmt in ("%b %d, %Y", "%d %b %Y", "%B %d, %Y", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(cleaned, fmt).replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except ValueError:
+            continue
+    return 0.0
+
+
+def _format_date(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%d %b") if ts > 0 else ""
+
+
+def _clean_text(raw: str | None) -> str:
+    if not raw:
+        return ""
+    stripped = _TAG_RE.sub(" ", _SCRIPT_STYLE_RE.sub(" ", raw))
+    unescaped = html.unescape(stripped)
+    stripped_again = _TAG_RE.sub(" ", unescaped)
+    collapsed = " ".join(stripped_again.split())
+    collapsed = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", collapsed)
+    return _SPACE_AFTER_OPEN_RE.sub(r"\1", collapsed)
+
+
+def _clean_summary(raw: str | None, title: str = "", max_len: int = SUMMARY_MAX_LEN) -> str:
+    text = _clean_text(raw)
+    if not text:
+        return ""
+    if title and text.lower() == title.strip().lower():
+        return ""
+    if len(text) <= max_len:
+        return text
+    cutoff = text[: max_len - 1]
+    last_space = cutoff.rfind(" ")
+    if last_space >= max_len - 30:
+        cutoff = cutoff[:last_space]
+    cutoff = cutoff.rstrip(" ,;:-")
+    return cutoff + "…"
+
+
+def _extract_prosemirror_text(node: Any) -> str:
+    if not isinstance(node, dict):
+        return ""
+    text = node.get("text")
+    if isinstance(text, str):
+        return text
+    children = node.get("content")
+    if not isinstance(children, list):
+        return ""
+    sep = " " if node.get("type") in ("doc", "bulletList", "orderedList", "blockquote") else ""
+    parts = [_extract_prosemirror_text(child) for child in children]
+    return " ".join(sep.join(parts).split())
 
 
 def _local_tag(elem: ET.Element) -> str:
     return elem.tag.split("}", 1)[-1].lower()
 
 
-def _fetch_feed(feed: dict[str, str], limit: int = 6) -> list[dict]:
+def _http_get(url: str, accept: str = "*/*", timeout: int = 8) -> bytes:
     req = urllib.request.Request(
-        feed["url"],
-        headers={"User-Agent": "rig-briefing/1.0 (+https://github.com/Kamil-Suhak/rig)"},
+        url,
+        headers={
+            "User-Agent": "rig-briefing/1.0 (+https://github.com/Kamil-Suhak/rig)",
+            "Accept": accept,
+        },
     )
-    with urllib.request.urlopen(req, timeout=8) as resp:
-        data = resp.read()
-    root = ET.fromstring(data)
-    items: list[dict] = []
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
 
-    # Support both RSS (<item>) and Atom (<entry>)
+
+def _parse_rss_xml(data: bytes | str, feed: dict[str, Any], limit: int = 6) -> list[dict[str, Any]]:
+    raw_bytes = data.encode("utf-8") if isinstance(data, str) else data
+    root = ET.fromstring(raw_bytes)
+    items: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+
     includes = [k.lower() for k in (feed.get("include") or [])]
     candidates = [el for el in root.iter() if _local_tag(el) in ("item", "entry")]
     for node in candidates[:40]:
         title = ""
         desc = ""
         link = ""
+        fallback_link = ""
         pub_raw = ""
         for child in node:
             tag = _local_tag(child)
-            if tag == "title" and child.text:
-                title = " ".join(child.text.split())
+            if tag == "title" and child.text and not title:
+                title = _clean_text(child.text)
             elif tag in ("description", "summary", "content") and child.text and not desc:
-                desc = " ".join(child.text.split())
+                desc = child.text
             elif tag == "link":
                 href = child.attrib.get("href", "").strip()
-                link = href or (child.text or "").strip()
+                rel = child.attrib.get("rel", "").strip().lower()
+                candidate_link = href or (child.text or "").strip()
+                if candidate_link:
+                    if rel in ("", "alternate") and not link:
+                        link = candidate_link
+                    elif not fallback_link:
+                        fallback_link = candidate_link
             elif tag in ("pubdate", "updated", "published") and child.text and not pub_raw:
                 pub_raw = child.text.strip()
-        if not title or not link:
+        link = link or fallback_link
+        if not title or not link or link in seen_urls:
             continue
+        clean_desc = _clean_text(desc)
         if includes:
-            hay = f"{title} {desc}".lower()
+            hay = f"{title} {clean_desc}".lower()
             if not any(kw in hay for kw in includes):
                 continue
+        seen_urls.add(link)
         ts = _parse_date(pub_raw)
-        date_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%d %b") if ts > 0 else ""
         items.append(
             {
                 "sourceId": feed["id"],
                 "sourceLabel": feed["label"],
                 "title": title,
+                "summary": _clean_summary(desc, title=title),
                 "url": link,
-                "date": date_str,
+                "date": _format_date(ts),
                 "ts": ts,
             }
         )
@@ -96,40 +203,236 @@ def _fetch_feed(feed: dict[str, str], limit: int = 6) -> list[dict]:
     return items[:limit]
 
 
+def _parse_poe2_json(raw: str | bytes, feed: dict[str, Any], limit: int = 6) -> list[dict[str, Any]]:
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+    parsed = json.loads(text)
+    if isinstance(parsed, dict) and isinstance(parsed.get("data"), list):
+        entries = parsed["data"]
+    elif isinstance(parsed, list):
+        entries = parsed
+    else:
+        entries = []
+
+    site_url = str(feed.get("siteUrl") or POE2_SITE_NEWS_URL).rstrip("/")
+    seen_urls: set[str] = set()
+    items: list[dict[str, Any]] = []
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        title = _clean_text(entry.get("title") if isinstance(entry.get("title"), str) else "")
+        slug = entry.get("slug")
+        entry_id = entry.get("id")
+        slug_or_id = (
+            slug.strip()
+            if isinstance(slug, str) and slug.strip()
+            else (str(entry_id) if entry_id is not None else "")
+        )
+        if not title or not slug_or_id:
+            continue
+
+        link = f"{site_url}/{slug_or_id}"
+        if link in seen_urls:
+            continue
+        seen_urls.add(link)
+
+        lead_in = entry.get("leadIn") if isinstance(entry.get("leadIn"), str) else ""
+        excerpt_raw = lead_in.strip() or _extract_prosemirror_text(entry.get("content"))
+        summary = _clean_summary(excerpt_raw, title=title)
+        ts = _parse_date(entry.get("createTime") if isinstance(entry.get("createTime"), str) else "")
+
+        items.append(
+            {
+                "sourceId": feed["id"],
+                "sourceLabel": feed["label"],
+                "title": title,
+                "summary": summary,
+                "url": link,
+                "date": _format_date(ts),
+                "ts": ts,
+            }
+        )
+
+    items.sort(key=lambda x: x["ts"], reverse=True)
+    return items[:limit]
+
+
+def _fetch_poe2_feed(feed: dict[str, Any], poe2_rss_url: str = "", limit: int = 6) -> list[dict[str, Any]]:
+    worker_url = poe2_rss_url.strip() or str(feed.get("url") or "").strip()
+    if worker_url:
+        try:
+            data = _http_get(worker_url, accept="application/rss+xml,application/xml,text/xml")
+            return _parse_rss_xml(data, feed, limit=limit)
+        except Exception:
+            pass
+
+    fallback_url = str(feed.get("fallbackUrl") or POE2_INTERNAL_API_URL)
+    data = _http_get(fallback_url, accept="application/json")
+    return _parse_poe2_json(data, feed, limit=limit)
+
+
+def _fetch_feed(feed: dict[str, Any], poe2_rss_url: str = "", limit: int = 6) -> list[dict[str, Any]]:
+    if feed.get("type") == "poe2" or feed.get("id") == "poe2":
+        return _fetch_poe2_feed(feed, poe2_rss_url=poe2_rss_url, limit=limit)
+    data = _http_get(str(feed["url"]), accept="application/rss+xml,application/atom+xml,application/xml,text/xml")
+    return _parse_rss_xml(data, feed, limit=limit)
+
+
+def _load_config(path: Path = CONFIG_PATH) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+        return cfg if isinstance(cfg, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _load_seen(path: Path = SEEN_PATH) -> list[str]:
+    if not path.is_file():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("urls"), list):
+            urls = raw["urls"]
+        elif isinstance(raw, list):
+            urls = raw
+        else:
+            return []
+        return [u for u in urls if isinstance(u, str) and u]
+    except (OSError, ValueError):
+        return []
+
+
+def _atomic_write_json(path: Path, payload: Any) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps(payload)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(raw, encoding="utf-8")
+    os.replace(tmp_path, path)
+    return raw
+
+
+def _save_seen(urls: list[str], path: Path = SEEN_PATH) -> list[str]:
+    deduped: list[str] = []
+    seen_set: set[str] = set()
+    for url in reversed(urls):
+        if url and url not in seen_set:
+            seen_set.add(url)
+            deduped.append(url)
+    deduped.reverse()
+    capped = deduped[-MAX_SEEN:]
+    _atomic_write_json(path, {"urls": capped})
+    return capped
+
+
+def _mark_urls_seen(urls_to_mark: list[str], path: Path = SEEN_PATH) -> list[str]:
+    existing = _load_seen(path)
+    merged = existing + [u.strip() for u in urls_to_mark if u and u.strip()]
+    return _save_seen(merged, path)
+
+
+def _load_cached_payload(path: Path = CACHE_PATH) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("items"), list):
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _enrich_payload(
+    payload: dict[str, Any],
+    seen_urls: set[str],
+    source_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    unread_by_source: dict[str, int] = {sid: 0 for sid in (source_ids or ["arch", "deepmind", "poe2"])}
+    enriched_items: list[dict[str, Any]] = []
+    unread_count = 0
+
+    for item in payload.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url") or "")
+        sid = str(item.get("sourceId") or "")
+        is_seen = url in seen_urls
+        enriched = dict(item)
+        enriched["summary"] = str(item.get("summary") or "")
+        enriched["seen"] = is_seen
+        enriched_items.append(enriched)
+        if sid and sid not in unread_by_source:
+            unread_by_source[sid] = 0
+        if not is_seen:
+            unread_count += 1
+            if sid:
+                unread_by_source[sid] = unread_by_source.get(sid, 0) + 1
+
+    return {
+        "items": enriched_items,
+        "errors": list(payload.get("errors") or []),
+        "updatedAt": int(payload.get("updatedAt") or 0),
+        "unreadCount": unread_count,
+        "unreadBySource": unread_by_source,
+    }
+
+
+def _resolve_feeds_and_poe2_url(cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+    feeds = cfg["feeds"] if isinstance(cfg.get("feeds"), list) and cfg["feeds"] else DEFAULT_FEEDS
+    env_url = os.environ.get("POE2_RSS_URL", "").strip()
+    cfg_url = cfg.get("poe2RssUrl")
+    poe2_rss_url = env_url or (cfg_url.strip() if isinstance(cfg_url, str) else "")
+    return feeds, poe2_rss_url
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="briefing-fetch", description="Fetch cached RSS/Atom news feeds as JSON.")
+    parser = argparse.ArgumentParser(prog="briefing-fetch", description="Fetch cached RSS/Atom/PoE2 news feeds as JSON.")
     parser.add_argument("--force", action="store_true", help="Bypass 15-minute cache")
+    parser.add_argument("--mark-read", metavar="URL", help="Mark a single item URL as read without re-fetching feeds")
+    parser.add_argument("--mark-all-read", action="store_true", help="Mark all cached items as read without re-fetching feeds")
     args = parser.parse_args(argv)
+
+    cfg = _load_config(CONFIG_PATH)
+    feeds, poe2_rss_url = _resolve_feeds_and_poe2_url(cfg)
+    source_ids = [str(f["id"]) for f in feeds if isinstance(f, dict) and f.get("id")]
+
+    if args.mark_read or args.mark_all_read:
+        cached = _load_cached_payload(CACHE_PATH) or {"items": [], "errors": [], "updatedAt": 0}
+        if args.mark_all_read:
+            urls = [str(it.get("url") or "") for it in cached.get("items") or [] if isinstance(it, dict)]
+            seen_list = _mark_urls_seen(urls, SEEN_PATH)
+        else:
+            seen_list = _mark_urls_seen([args.mark_read], SEEN_PATH)
+        enriched = _enrich_payload(cached, set(seen_list), source_ids=source_ids)
+        print(json.dumps(enriched))
+        return 0
 
     if not args.force and CACHE_PATH.is_file():
         age = time.time() - CACHE_PATH.stat().st_mtime
         if age < CACHE_TTL:
-            print(CACHE_PATH.read_text(encoding="utf-8"))
-            return 0
+            cached = _load_cached_payload(CACHE_PATH)
+            if cached is not None:
+                seen_set = set(_load_seen(SEEN_PATH))
+                print(json.dumps(_enrich_payload(cached, seen_set, source_ids=source_ids)))
+                return 0
 
-    feeds = DEFAULT_FEEDS
-    if CONFIG_PATH.is_file():
-        try:
-            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            if isinstance(cfg.get("feeds"), list) and cfg["feeds"]:
-                feeds = cfg["feeds"]
-        except (OSError, ValueError):
-            pass
-
-    all_items: list[dict] = []
+    all_items: list[dict[str, Any]] = []
     errors: list[str] = []
-    for f in feeds:
+    for feed in feeds:
         try:
-            all_items.extend(_fetch_feed(f))
+            all_items.extend(_fetch_feed(feed, poe2_rss_url=poe2_rss_url))
         except Exception as exc:
-            errors.append(f"{f['label']}: {exc}")
+            errors.append(f"{feed.get('label', feed.get('id', 'feed'))}: {exc}")
 
     all_items.sort(key=lambda x: x["ts"], reverse=True)
-    payload = {"items": all_items, "errors": errors, "updatedAt": int(time.time())}
-    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps(payload)
-    CACHE_PATH.write_text(raw, encoding="utf-8")
-    print(raw)
+    raw_payload = {"items": all_items, "errors": errors, "updatedAt": int(time.time())}
+    _atomic_write_json(CACHE_PATH, raw_payload)
+
+    seen_set = set(_load_seen(SEEN_PATH))
+    enriched = _enrich_payload(raw_payload, seen_set, source_ids=source_ids)
+    print(json.dumps(enriched))
     return 0
 
 

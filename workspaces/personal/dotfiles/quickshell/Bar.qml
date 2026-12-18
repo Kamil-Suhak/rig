@@ -24,12 +24,13 @@ Scope {
     property int batRightMargin: 10
     property int billableRightMargin: 280
     property int transitRightMargin: 220
+    property int briefingRightMargin: 190
     property bool notifDnd: false
     property int notifCount: 0
     signal toggleNotifDrawer()
 
     readonly property bool isClickPopover: activePopover === "briefing" || activePopover === "billable" || activePopover === "transit"
-    readonly property bool anyCardHovered: audioPop.cardHovered || wifiPop.cardHovered || btPop.cardHovered || powerPop.cardHovered || batPop.cardHovered || calPop.cardHovered || billablePop.cardHovered || transitPop.cardHovered
+    readonly property bool anyCardHovered: audioPop.cardHovered || wifiPop.cardHovered || btPop.cardHovered || powerPop.cardHovered || batPop.cardHovered || calPop.cardHovered || briefingPop.cardHovered || billablePop.cardHovered || transitPop.cardHovered
 
     onAnyCardHoveredChanged: {
         if (anyCardHovered) hoverCloseTimer.stop()
@@ -48,7 +49,7 @@ Scope {
 
     function positionPopover(name, item, win) {
         if (!item || !win) return
-        var pop = name === "audio" ? audioPop : (name === "wifi" ? wifiPop : (name === "bluetooth" ? btPop : (name === "power" ? powerPop : (name === "battery" ? batPop : (name === "billable" ? billablePop : (name === "transit" ? transitPop : null))))))
+        var pop = name === "audio" ? audioPop : (name === "wifi" ? wifiPop : (name === "bluetooth" ? btPop : (name === "power" ? powerPop : (name === "battery" ? batPop : (name === "briefing" ? briefingPop : (name === "billable" ? billablePop : (name === "transit" ? transitPop : null)))))))
         if (!pop) return
         var iconCenter = item.mapToItem(null, item.width / 2, 0).x
         var distFromRight = (win.width - iconCenter) + 10
@@ -58,6 +59,7 @@ Scope {
         else if (name === "bluetooth") btRightMargin = margin
         else if (name === "power") powerRightMargin = margin
         else if (name === "battery") batRightMargin = margin
+        else if (name === "briefing") briefingRightMargin = margin
         else if (name === "billable") billableRightMargin = margin
         else if (name === "transit") transitRightMargin = margin
     }
@@ -124,7 +126,9 @@ Scope {
         onDismissed: if (barScope.activePopover === "calendar") barScope.activePopover = ""
     }
     BriefingPopover {
+        id: briefingPop
         open: barScope.activePopover === "briefing"
+        rightMargin: barScope.briefingRightMargin
         onToggleRequested: barScope.togglePopover("briefing")
         onDismissed: if (barScope.activePopover === "briefing") barScope.activePopover = ""
     }
@@ -683,8 +687,9 @@ Scope {
 
                     // Briefing
                     Rectangle {
+                        id: briefBtn
                         implicitHeight: 26
-                        implicitWidth: briefText.implicitWidth + 12
+                        implicitWidth: briefText.implicitWidth + 16
                         radius: Theme.radiusPill
                         color: briefMouse.containsMouse || barScope.activePopover === "briefing" ? Theme.bgHover : "transparent"
 
@@ -696,12 +701,30 @@ Scope {
                             font.pixelSize: Theme.fontSizeIcon
                             color: barScope.activePopover === "briefing" ? Theme.cyan : Theme.textMuted
                         }
+
+                        Rectangle {
+                            visible: briefingPop.unreadCount > 0
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: Theme.cyan
+                            border.width: 1
+                            border.color: Theme.bgGlass
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: 3
+                            anchors.rightMargin: 3
+                        }
+
                         MouseArea {
                             id: briefMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: barScope.togglePopover("briefing")
+                            onClicked: {
+                                barScope.positionPopover("briefing", briefBtn, barWin)
+                                barScope.togglePopover("briefing")
+                            }
                         }
                     }
 

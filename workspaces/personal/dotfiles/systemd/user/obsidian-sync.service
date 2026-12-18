@@ -1,0 +1,13 @@
+[Unit]
+Description=Obsidian Headless Continuous Vault Sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ob sync --path %h/notes --continuous
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

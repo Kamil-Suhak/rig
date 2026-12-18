@@ -140,6 +140,11 @@
           "localTarget": "~/.config/systemd/user/rig-server-watchdog.timer"
         },
         {
+          "name": "obsidian-sync-service",
+          "repoSubpath": "systemd/user/obsidian-sync.service",
+          "localTarget": "~/.config/systemd/user/obsidian-sync.service"
+        },
+        {
           "name": "aur-safe",
           "repoSubpath": "bin/aur-safe",
           "localTarget": "~/.local/bin/aur-safe"

@@ -22,15 +22,14 @@ Scope {
     property int btRightMargin: 10
     property int powerRightMargin: 10
     property int batRightMargin: 10
-    property int billableRightMargin: 280
     property int transitRightMargin: 220
     property int briefingRightMargin: 190
     property bool notifDnd: false
     property int notifCount: 0
     signal toggleNotifDrawer()
 
-    readonly property bool isClickPopover: activePopover === "briefing" || activePopover === "billable" || activePopover === "transit"
-    readonly property bool anyCardHovered: audioPop.cardHovered || wifiPop.cardHovered || btPop.cardHovered || powerPop.cardHovered || batPop.cardHovered || calPop.cardHovered || briefingPop.cardHovered || billablePop.cardHovered || transitPop.cardHovered
+    readonly property bool isClickPopover: activePopover === "briefing" || activePopover === "transit"
+    readonly property bool anyCardHovered: audioPop.cardHovered || wifiPop.cardHovered || btPop.cardHovered || powerPop.cardHovered || batPop.cardHovered || calPop.cardHovered || briefingPop.cardHovered || transitPop.cardHovered
 
     onAnyCardHoveredChanged: {
         if (anyCardHovered) hoverCloseTimer.stop()
@@ -49,7 +48,7 @@ Scope {
 
     function positionPopover(name, item, win) {
         if (!item || !win) return
-        var pop = name === "audio" ? audioPop : (name === "wifi" ? wifiPop : (name === "bluetooth" ? btPop : (name === "power" ? powerPop : (name === "battery" ? batPop : (name === "briefing" ? briefingPop : (name === "billable" ? billablePop : (name === "transit" ? transitPop : null)))))))
+        var pop = name === "audio" ? audioPop : (name === "wifi" ? wifiPop : (name === "bluetooth" ? btPop : (name === "power" ? powerPop : (name === "battery" ? batPop : (name === "briefing" ? briefingPop : (name === "transit" ? transitPop : null))))))
         if (!pop) return
         var iconCenter = item.mapToItem(null, item.width / 2, 0).x
         var distFromRight = (win.width - iconCenter) + 10
@@ -60,7 +59,6 @@ Scope {
         else if (name === "power") powerRightMargin = margin
         else if (name === "battery") batRightMargin = margin
         else if (name === "briefing") briefingRightMargin = margin
-        else if (name === "billable") billableRightMargin = margin
         else if (name === "transit") transitRightMargin = margin
     }
 
@@ -131,13 +129,6 @@ Scope {
         rightMargin: barScope.briefingRightMargin
         onToggleRequested: barScope.togglePopover("briefing")
         onDismissed: if (barScope.activePopover === "briefing") barScope.activePopover = ""
-    }
-    BillablePopover {
-        id: billablePop
-        open: barScope.activePopover === "billable"
-        rightMargin: barScope.billableRightMargin
-        onToggleRequested: barScope.togglePopover("billable")
-        onDismissed: if (barScope.activePopover === "billable") barScope.activePopover = ""
     }
     TransitPopover {
         id: transitPop
@@ -549,70 +540,6 @@ Scope {
                     id: rightRow
                     anchors.centerIn: parent
                     spacing: 4
-
-                    // Billable Live Status
-                    Rectangle {
-                        id: billableBtn
-                        readonly property bool activeShift: billablePop.isClockedIn
-                        readonly property string elapsedCompact: {
-                            var s = billablePop.liveElapsedSeconds
-                            var h = Math.floor(s / 3600)
-                            var m = Math.floor((s % 3600) / 60)
-                            return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0")
-                        }
-                        implicitHeight: 26
-                        implicitWidth: billableRow.implicitWidth + 12
-                        radius: Theme.radiusPill
-                        color: billableMouse.containsMouse || barScope.activePopover === "billable" ? Theme.bgHover : "transparent"
-
-                        RowLayout {
-                            id: billableRow
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            Rectangle {
-                                visible: billableBtn.activeShift
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: billablePop.accent
-                                SequentialAnimation on opacity {
-                                    running: billableBtn.activeShift
-                                    loops: Animation.Infinite
-                                    NumberAnimation { from: 1.0; to: 0.35; duration: 900; easing.type: Easing.InOutSine }
-                                    NumberAnimation { from: 0.35; to: 1.0; duration: 900; easing.type: Easing.InOutSine }
-                                }
-                            }
-
-                            Text {
-                                visible: !billableBtn.activeShift
-                                text: "󰔟"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeIcon
-                                color: barScope.activePopover === "billable" ? Theme.cyan : (billablePop.isOffline ? Theme.coral : Theme.textMuted)
-                            }
-
-                            Text {
-                                visible: billableBtn.activeShift
-                                text: billableBtn.elapsedCompact
-                                font.family: Theme.fontFamily
-                                font.pixelSize: barWin.compact ? Theme.fontSizeSmall : Theme.fontSizeBar
-                                font.bold: true
-                                color: billablePop.accent
-                            }
-                        }
-
-                        MouseArea {
-                            id: billableMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                barScope.positionPopover("billable", billableBtn, barWin)
-                                barScope.togglePopover("billable")
-                            }
-                        }
-                    }
 
                     // Transit (takt) Live Departure
                     Rectangle {

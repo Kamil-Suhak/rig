@@ -12,11 +12,16 @@ PopoverWindow {
 
     readonly property string homeDir: Quickshell.env("HOME")
     readonly property string taktBin: homeDir + "/.local/bin/takt"
+    readonly property string editorBin: {
+        const e = Quickshell.env("EDITOR")
+        return (e && e.trim() !== "") ? e.trim() : "helix"
+    }
 
     property var widgetData: ({
-        ok: false,
+        ok: true,
+        idle: true,
         configured: false,
-        isFallback: false,
+        configPath: homeDir + "/.config/takt/config.toml",
         activePin: "",
         stopName: "",
         pins: [],
@@ -27,7 +32,7 @@ PopoverWindow {
         liveFeedAgeSec: null,
         error: null
     })
-    property string selectedPin: ""
+    property string activePin: ""
     property bool loading: false
     property bool initialized: false
     property string fallbackError: ""
@@ -36,11 +41,12 @@ PopoverWindow {
     signal dataUpdated(var data)
     signal toggleRequested()
 
-    readonly property bool hasData: Boolean(widgetData && widgetData.ok)
+    readonly property bool tracking: activePin !== ""
+    readonly property bool hasData: Boolean(tracking && widgetData && widgetData.ok && !widgetData.idle)
+    readonly property string configPath: (widgetData && widgetData.configPath) ? widgetData.configPath : (homeDir + "/.config/takt/config.toml")
     readonly property var departuresList: (widgetData && widgetData.departures) ? widgetData.departures : []
     readonly property var pinsList: (widgetData && widgetData.pins) ? widgetData.pins : []
     readonly property var alertsList: (widgetData && widgetData.alerts) ? widgetData.alerts : []
-    readonly property string activePinAlias: selectedPin !== "" ? selectedPin : ((widgetData && widgetData.activePin) ? widgetData.activePin : "")
     readonly property bool hasLiveAny: {
         for (let i = 0; i < departuresList.length; i++) {
             if (departuresList[i] && departuresList[i].isLive) return true
@@ -62,9 +68,64 @@ PopoverWindow {
         return (d > 0 ? "+" : "") + d + "m"
     }
 
-    function refresh(pinOverride) {
-        if (pinOverride !== undefined && pinOverride !== null) {
-            selectedPin = pinOverride
+    function presetSubtitle(pin) {
+        if (!pin) return ""
+        const parts = [pin.stopName || ""]
+        if (pin.lines && pin.lines.length > 0) parts.push(pin.lines.join(", "))
+        if (pin.dir && pin.dir !== "") parts.push("→ " + pin.dir)
+        return parts.filter(p => p !== "").join(" · ")
+    }
+
+    function openConfig() {
+        root.dismissed()
+        Quickshell.execDetached(["ghostty", "-e", root.editorBin, root.configPath])
+    }
+
+    function selectPin(alias) {
+        if (!alias || alias === "") return
+        activePin = alias
+        fallbackError = ""
+        refresh()
+    }
+
+    function stopTracking() {
+        activePin = ""
+        fallbackError = ""
+        pendingRefresh = false
+        widgetData = ({
+            ok: true,
+            idle: true,
+            configured: pinsList.length > 0,
+            configPath: root.configPath,
+            activePin: "",
+            stopName: "",
+            pins: root.pinsList,
+            next: null,
+            departures: [],
+            alerts: [],
+            updatedAt: "",
+            liveFeedAgeSec: null,
+            error: null
+        })
+        dataUpdated(widgetData)
+        if (open) loadPresets()
+    }
+
+    function loadPresets() {
+        if (fetchProc.running) {
+            pendingRefresh = true
+            return
+        }
+        loading = true
+        fallbackError = ""
+        fetchProc.command = [root.taktBin, "widget", "--presets"]
+        fetchProc.running = true
+    }
+
+    function refresh() {
+        if (!tracking) {
+            loadPresets()
+            return
         }
         if (fetchProc.running) {
             pendingRefresh = true
@@ -72,12 +133,7 @@ PopoverWindow {
         }
         loading = true
         fallbackError = ""
-        const args = ["widget", "--limit", "8"]
-        if (selectedPin !== "") {
-            args.push("--stop")
-            args.push(selectedPin)
-        }
-        fetchProc.command = [root.taktBin].concat(args)
+        fetchProc.command = [root.taktBin, "widget", "--limit", "8", "--stop", root.activePin]
         fetchProc.running = true
     }
 
@@ -90,14 +146,13 @@ PopoverWindow {
         if (open) refresh()
     }
 
+    // Only polls when the user has explicitly selected a route to track
     Timer {
         interval: root.open ? 15000 : 30000
-        running: true
+        running: root.tracking
         repeat: true
         onTriggered: root.refresh()
     }
-
-    Component.onCompleted: refresh()
 
     Process {
         id: fetchProc
@@ -107,18 +162,24 @@ PopoverWindow {
                 root.initialized = true
                 const raw = this.text.trim()
                 if (raw === "") {
-                    if (!root.hasData) root.fallbackError = "Unable to load departures"
+                    if (root.tracking && !root.hasData) root.fallbackError = "Unable to load departures"
                 } else {
                     try {
                         const parsed = JSON.parse(raw)
+                        // Ignore stale live response if user stopped tracking while fetch was in flight
+                        if (!root.tracking && parsed && !parsed.idle) {
+                            parsed.idle = true
+                            parsed.activePin = ""
+                            parsed.stopName = ""
+                            parsed.next = null
+                            parsed.departures = []
+                            parsed.alerts = []
+                        }
                         root.widgetData = parsed
                         root.fallbackError = ""
-                        if (root.selectedPin === "" && parsed && parsed.activePin) {
-                            root.selectedPin = parsed.activePin
-                        }
                         root.dataUpdated(parsed)
                     } catch (e) {
-                        if (!root.hasData) root.fallbackError = "Unable to load departures"
+                        if (root.tracking && !root.hasData) root.fallbackError = "Unable to load departures"
                     }
                 }
                 if (root.pendingRefresh) {
@@ -131,7 +192,7 @@ PopoverWindow {
             if (!running && root.loading) {
                 root.loading = false
                 root.initialized = true
-                if (!root.hasData && (!root.widgetData || !root.widgetData.error)) {
+                if (root.tracking && !root.hasData && (!root.widgetData || !root.widgetData.error)) {
                     root.fallbackError = "Unable to load departures"
                 }
             }
@@ -153,11 +214,13 @@ PopoverWindow {
                 text: "󰔨"
                 font.family: Theme.fontFamily
                 font.pixelSize: 18
-                color: Theme.cyan
+                color: root.tracking ? Theme.cyan : Theme.textMuted
             }
 
             Text {
-                text: (root.widgetData && root.widgetData.stopName) ? root.widgetData.stopName : "takt"
+                text: (root.tracking && root.widgetData && root.widgetData.stopName)
+                    ? root.widgetData.stopName
+                    : (root.tracking ? root.activePin : "Transit")
                 font.family: Theme.fontFamily
                 font.pixelSize: 13
                 font.bold: true
@@ -185,10 +248,9 @@ PopoverWindow {
 
                 Text {
                     text: {
-                        const prefix = (root.widgetData && root.widgetData.isFallback) ? "Preview · " : ""
-                        if (!root.hasLiveAny) return prefix + "SCHED"
+                        if (!root.hasLiveAny) return "SCHED"
                         const age = root.widgetData.liveFeedAgeSec
-                        return prefix + ((age !== null && age !== undefined) ? ("LIVE · " + age + "s") : "LIVE")
+                        return (age !== null && age !== undefined) ? ("LIVE · " + age + "s") : "LIVE"
                     }
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
@@ -197,7 +259,35 @@ PopoverWindow {
                 }
             }
 
+            // Edit config button (visible when idle)
             Rectangle {
+                visible: !root.tracking
+                implicitWidth: editHdrLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: 6
+                color: editHdrMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                Text {
+                    id: editHdrLbl
+                    anchors.centerIn: parent
+                    text: "󰏫 Config"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: editHdrMouse.containsMouse ? Theme.cyan : Theme.textMuted
+                }
+
+                MouseArea {
+                    id: editHdrMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openConfig()
+                }
+            }
+
+            // Refresh button (visible when tracking)
+            Rectangle {
+                visible: root.tracking
                 implicitWidth: 24
                 implicitHeight: 24
                 radius: 6
@@ -219,11 +309,185 @@ PopoverWindow {
                     onClicked: root.refresh()
                 }
             }
+
+            // Stop tracking button (visible when tracking)
+            Rectangle {
+                visible: root.tracking
+                implicitWidth: 24
+                implicitHeight: 24
+                radius: 6
+                color: stopMouse.containsMouse ? "#26f7768e" : "transparent"
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰅖"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 14
+                    color: stopMouse.containsMouse ? Theme.coral : Theme.textMuted
+                }
+
+                MouseArea {
+                    id: stopMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.stopTracking()
+                }
+            }
         }
 
-        // Pin Switcher (flat segmented strip)
+        // IDLE STATE: Choose a configured route preset (zero API polling)
+        ColumnLayout {
+            visible: !root.tracking
+            Layout.fillWidth: true
+            spacing: 8
+
+            // Configured presets list
+            Flickable {
+                visible: root.pinsList.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(300, presetListCol.implicitHeight)
+                contentWidth: width
+                contentHeight: presetListCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                ColumnLayout {
+                    id: presetListCol
+                    width: parent.width
+                    spacing: 0
+
+                    Repeater {
+                        model: root.pinsList
+                        delegate: Rectangle {
+                            id: presetRow
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            implicitHeight: 46
+                            radius: 6
+                            color: presetMouse.containsMouse ? Theme.bgHover : "transparent"
+
+                            Rectangle {
+                                visible: presetRow.index > 0
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 1
+                                color: "#1f2b3b4e"
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 10
+
+                                Text {
+                                    text: presetRow.modelData.mode === "bus" ? "󰃧" : "󰔨"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 15
+                                    color: presetRow.modelData.mode === "bus" ? Theme.violet : Theme.cyan
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    Text {
+                                        text: presetRow.modelData.alias || ""
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: root.presetSubtitle(presetRow.modelData)
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 11
+                                        color: Theme.textMuted
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Text {
+                                    text: "󰅂"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 14
+                                    color: presetMouse.containsMouse ? Theme.cyan : Theme.textMuted
+                                }
+                            }
+
+                            MouseArea {
+                                id: presetMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.selectPin(presetRow.modelData.alias)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Empty config state
+            ColumnLayout {
+                visible: root.pinsList.length === 0 && (!root.loading || root.initialized)
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: "No route presets configured"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: "Add [[pins]] entries in ~/.config/takt/config.toml to pick routes here."
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.textMuted
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 2
+                    implicitHeight: 34
+                    radius: Theme.radiusPill
+                    color: editEmptyMouse.containsMouse ? Qt.lighter(Theme.cyan, 1.12) : Theme.cyan
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Edit Presets Config"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.bold: true
+                        color: "#0e141b"
+                    }
+
+                    MouseArea {
+                        id: editEmptyMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openConfig()
+                    }
+                }
+            }
+        }
+
+        // ACTIVE STATE: Pin Switcher (flat segmented strip)
         Rectangle {
-            visible: root.pinsList.length > 1
+            visible: root.tracking && root.pinsList.length > 1
             Layout.fillWidth: true
             implicitHeight: 28
             radius: 6
@@ -241,7 +505,7 @@ PopoverWindow {
                     delegate: Rectangle {
                         id: pinTab
                         required property var modelData
-                        readonly property bool active: pinTab.modelData.alias === root.activePinAlias
+                        readonly property bool active: pinTab.modelData.alias === root.activePin
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: 4
@@ -264,16 +528,16 @@ PopoverWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.refresh(pinTab.modelData.alias)
+                            onClicked: root.selectPin(pinTab.modelData.alias)
                         }
                     }
                 }
             }
         }
 
-        // Error / needsSync / initial loading state
+        // ACTIVE STATE: Error / needsSync / initial loading
         ColumnLayout {
-            visible: !root.hasData
+            visible: root.tracking && !root.hasData
             Layout.fillWidth: true
             spacing: 8
 
@@ -284,10 +548,10 @@ PopoverWindow {
             Text {
                 text: parent.statusErr !== ""
                     ? parent.statusErr
-                    : (root.initialized && !root.loading ? "Unable to load departures" : "Loading departures…")
+                    : (root.loading ? "Loading departures…" : "Unable to load departures")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeSmall
-                color: (parent.statusErr !== "" || (root.initialized && !root.loading)) ? Theme.coral : Theme.textMuted
+                color: (parent.statusErr !== "" || !root.loading) ? Theme.coral : Theme.textMuted
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
@@ -321,7 +585,7 @@ PopoverWindow {
             }
         }
 
-        // Empty departures state
+        // ACTIVE STATE: Empty departures
         Text {
             visible: root.hasData && root.departuresList.length === 0
             text: "No upcoming departures"
@@ -333,7 +597,7 @@ PopoverWindow {
             Layout.bottomMargin: 4
         }
 
-        // Scrollable, Clipped Departure Board + Alerts (never overflows 520px cap)
+        // ACTIVE STATE: Scrollable Departure Board + Alerts
         Flickable {
             visible: root.hasData && (root.departuresList.length > 0 || root.alertsList.length > 0)
             Layout.fillWidth: true
@@ -353,7 +617,6 @@ PopoverWindow {
                 width: parent.width
                 spacing: 8
 
-                // Departure rows
                 ColumnLayout {
                     visible: root.departuresList.length > 0
                     Layout.fillWidth: true
@@ -392,7 +655,6 @@ PopoverWindow {
                                 anchors.fill: parent
                                 spacing: 8
 
-                                // Crisp rectangular line marker (tram = cyan, bus = violet)
                                 Rectangle {
                                     implicitWidth: 40
                                     implicitHeight: 24
@@ -411,7 +673,6 @@ PopoverWindow {
                                     }
                                 }
 
-                                // Destination headsign
                                 Text {
                                     text: depRow.modelData.direction || "—"
                                     font.family: Theme.fontFamily
@@ -422,7 +683,6 @@ PopoverWindow {
                                     Layout.fillWidth: true
                                 }
 
-                                // Bay identifier
                                 Text {
                                     visible: Boolean(depRow.modelData.bay)
                                     text: "#" + (depRow.modelData.bay || "")
@@ -431,7 +691,6 @@ PopoverWindow {
                                     color: Theme.textMuted
                                 }
 
-                                // Delay delta (only when non-zero)
                                 Text {
                                     visible: depRow.dMin !== 0 && !depRow.modelData.cancelled
                                     text: root.delayLabel(depRow.dMin)
@@ -441,7 +700,6 @@ PopoverWindow {
                                     color: depRow.dMin >= 4 ? Theme.coral : (depRow.dMin > 0 ? Theme.amber : Theme.cyan)
                                 }
 
-                                // Countdown (bold = live GPS, ~regular = scheduled)
                                 Text {
                                     text: depRow.modelData.cancelled
                                         ? "CANC"
@@ -454,7 +712,6 @@ PopoverWindow {
                                     Layout.preferredWidth: 46
                                 }
 
-                                // Expected clock time
                                 Text {
                                     text: depRow.modelData.expectedTime || ""
                                     font.family: Theme.fontFamily
@@ -468,7 +725,6 @@ PopoverWindow {
                     }
                 }
 
-                // Service Alerts (only if active)
                 ColumnLayout {
                     visible: root.alertsList.length > 0
                     Layout.fillWidth: true
@@ -504,7 +760,7 @@ PopoverWindow {
             }
         }
 
-        // Footer
+        // ACTIVE STATE: Footer
         Rectangle {
             visible: root.hasData
             Layout.fillWidth: true
@@ -526,6 +782,32 @@ PopoverWindow {
                 color: Theme.textMuted
                 elide: Text.ElideRight
                 Layout.fillWidth: true
+            }
+
+            Rectangle {
+                implicitWidth: cfgLbl.implicitWidth + 16
+                implicitHeight: 28
+                radius: 6
+                color: cfgMouse.containsMouse ? Theme.bgHover : "transparent"
+                border.width: 1
+                border.color: Theme.borderSubtle
+
+                Text {
+                    id: cfgLbl
+                    anchors.centerIn: parent
+                    text: "Config"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: cfgMouse.containsMouse ? Theme.cyan : Theme.textMuted
+                }
+
+                MouseArea {
+                    id: cfgMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openConfig()
+                }
             }
 
             Rectangle {
@@ -552,12 +834,7 @@ PopoverWindow {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.dismissed()
-                        const target = root.activePinAlias !== "" ? root.activePinAlias : (root.widgetData.stopName || "")
-                        if (target !== "") {
-                            Quickshell.execDetached(["ghostty", "-e", root.taktBin, "watch", target])
-                        } else {
-                            Quickshell.execDetached(["ghostty", "-e", root.taktBin, "watch"])
-                        }
+                        Quickshell.execDetached(["ghostty", "-e", root.taktBin, "watch", root.activePin])
                     }
                 }
             }

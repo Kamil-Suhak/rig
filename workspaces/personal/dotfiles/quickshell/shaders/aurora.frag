@@ -20,8 +20,8 @@ void main() {
     float t = uTime;
 
     // Deep Aurora Slate midnight base (generated from configs/theme/palette.json)
-    vec3 bgTop = vec3(0.035, 0.051, 0.082);
-    vec3 bgBot = vec3(0.043, 0.086, 0.106);
+    vec3 bgTop = vec3(0.047, 0.035, 0.086);
+    vec3 bgBot = vec3(0.090, 0.055, 0.141);
     vec3 col = mix(bgTop, bgBot, uv.y);
 
     // Organic flowing wave bounds (traveling left -> right)
@@ -41,10 +41,10 @@ void main() {
     float flow = uv.x * 1.15 - t * 0.12 + 0.14 * sin(uv.y * 3.2 + t * 0.45);
     float p = fract(flow);
 
-    vec3 cViolet = vec3(0.361, 0.271, 0.659);
-    vec3 cBlue   = vec3(0.149, 0.431, 0.702);
-    vec3 cCyan   = vec3(0.200, 0.702, 0.859);
-    vec3 cMint   = vec3(0.102, 0.780, 0.580);
+    vec3 cViolet = vec3(0.420, 0.247, 0.627);
+    vec3 cBlue   = vec3(0.298, 0.275, 0.722);
+    vec3 cCyan   = vec3(0.702, 0.373, 0.831);
+    vec3 cMint   = vec3(1.000, 0.435, 0.710);
 
     vec3 waveCol;
     if (p < 0.25) {

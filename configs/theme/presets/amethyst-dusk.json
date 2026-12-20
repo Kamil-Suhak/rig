@@ -35,11 +35,11 @@
     "agy_user": "#ff9ad5",
     "agy_link": "#c4a7f5",
     "agy_task": "#f2c98a",
-    "agy_string": "#8be0ce",
+    "agy_string": "#d2b8ff",
     "agy_comment": "#6b5f8a",
     "agy_func": "#9daeff",
     "agy_atom": "#ffab70",
-    "agy_builtin": "#7ce8d0",
+    "agy_builtin": "#f0a6ca",
     "agy_operator": "#a49ac0"
   }
 }

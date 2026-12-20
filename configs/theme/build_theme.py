@@ -50,11 +50,30 @@ def with_alpha_suffix(hex_color: str, alpha_hex: str) -> str:
     return f"{hex_color.lstrip('#').lower()}{alpha_hex.lower()}"
 
 
-def load_palette(path: Path = PALETTE_PATH) -> tuple[str, dict[str, str]]:
+DEFAULT_HYPR: dict[str, int | float | str] = {
+    "gaps_in": 10,
+    "gaps_out": 20,
+    "border_size": 2,
+    "border_angle": 45,
+    "rounding": 10,
+    "rounding_power": 2,
+    "active_opacity": 1.0,
+    "inactive_opacity": 0.99,
+    "shadow_range": 4,
+    "shadow_render_power": 3,
+    "shadow_color": "0xee1a1a1a",
+    "blur_size": 3,
+    "blur_passes": 1,
+    "blur_vibrancy": 0.1696,
+}
+
+
+def load_palette(path: Path = PALETTE_PATH) -> tuple[str, dict[str, str], dict[str, int | float | str]]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     name = raw.get("name", "Aurora Slate")
     colors = {k: v.lower() for k, v in raw["colors"].items()}
-    return name, colors
+    hypr = {**DEFAULT_HYPR, **raw.get("hypr", {})}
+    return name, colors, hypr
 
 
 def render_quickshell_theme(c: dict[str, str]) -> str:
@@ -442,16 +461,40 @@ set recolor-lightcolor      "{c['bg']}"
 """
 
 
-def render_hyprland_lua(c: dict[str, str]) -> str:
+def render_hyprland_lua(c: dict[str, str], h: dict[str, int | float | str]) -> str:
     path = RIG_ROOT / "workspaces/personal/dotfiles/hypr/hyprland.lua"
     text = path.read_text(encoding="utf-8")
     start = f"rgba({with_alpha_suffix(c['aurora_start'], 'ee')})"
     end = f"rgba({with_alpha_suffix(c['aurora_end'], 'ee')})"
-    return re.sub(
-        r'(active_border\s*=\s*\{\s*colors\s*=\s*\{)"[^"]+",\s*"[^"]+"(\})',
-        rf'\1"{start}", "{end}"\2',
-        text,
-    )
+
+    match = re.search(r"hl\.config\(\{[\s\S]*?\n\}\)", text)
+    if not match:
+        return text
+
+    block = match.group(0)
+    replacements: list[tuple[str, str]] = [
+        (r"(\bgaps_in\s*=\s*)\d+", rf"\g<1>{h['gaps_in']}"),
+        (r"(\bgaps_out\s*=\s*)\d+", rf"\g<1>{h['gaps_out']}"),
+        (r"(\bborder_size\s*=\s*)\d+", rf"\g<1>{h['border_size']}"),
+        (
+            r'(active_border\s*=\s*\{\s*colors\s*=\s*\{)"[^"]+",\s*"[^"]+"(\s*\},\s*angle\s*=\s*)\d+(\s*\})',
+            rf'\g<1>"{start}", "{end}"\g<2>{h["border_angle"]}\g<3>',
+        ),
+        (r"(\brounding\s*=\s*)\d+", rf"\g<1>{h['rounding']}"),
+        (r"(\brounding_power\s*=\s*)\d+", rf"\g<1>{h['rounding_power']}"),
+        (r"(\bactive_opacity\s*=\s*)[0-9.]+", rf"\g<1>{h['active_opacity']}"),
+        (r"(\binactive_opacity\s*=\s*)[0-9.]+", rf"\g<1>{h['inactive_opacity']}"),
+        (r"(\bshadow\s*=\s*\{[^}]*\brange\s*=\s*)\d+", rf"\g<1>{h['shadow_range']}"),
+        (r"(\bshadow\s*=\s*\{[^}]*\brender_power\s*=\s*)\d+", rf"\g<1>{h['shadow_render_power']}"),
+        (r"(\bshadow\s*=\s*\{[^}]*\bcolor\s*=\s*)0x[0-9a-fA-F]+", rf"\g<1>{h['shadow_color']}"),
+        (r"(\bblur\s*=\s*\{[^}]*\bsize\s*=\s*)\d+", rf"\g<1>{h['blur_size']}"),
+        (r"(\bblur\s*=\s*\{[^}]*\bpasses\s*=\s*)\d+", rf"\g<1>{h['blur_passes']}"),
+        (r"(\bblur\s*=\s*\{[^}]*\bvibrancy\s*=\s*)[0-9.]+", rf"\g<1>{h['blur_vibrancy']}"),
+    ]
+    for pattern, repl in replacements:
+        block = re.sub(pattern, repl, block)
+
+    return text[: match.start()] + block + text[match.end() :]
 
 
 def render_powermenu(c: dict[str, str]) -> str:
@@ -474,7 +517,7 @@ def render_powermenu(c: dict[str, str]) -> str:
 
 
 def build_all(check: bool = False, reload_wm: bool = False) -> int:
-    name, c = load_palette()
+    name, c, h = load_palette()
     targets: list[tuple[Path, str]] = [
         (RIG_ROOT / "workspaces/personal/dotfiles/quickshell/Theme.qml", render_quickshell_theme(c)),
         (RIG_ROOT / "workspaces/personal/dotfiles/quickshell/shaders/aurora.frag", render_aurora_frag(c)),
@@ -483,7 +526,7 @@ def build_all(check: bool = False, reload_wm: bool = False) -> int:
         (RIG_ROOT / "configs/starship/starship.toml", render_starship_toml(c)),
         (RIG_ROOT / "workspaces/personal/dotfiles/yazi/theme.toml", render_yazi_theme(c)),
         (RIG_ROOT / "workspaces/personal/dotfiles/zathura/zathurarc", render_zathura(c)),
-        (RIG_ROOT / "workspaces/personal/dotfiles/hypr/hyprland.lua", render_hyprland_lua(c)),
+        (RIG_ROOT / "workspaces/personal/dotfiles/hypr/hyprland.lua", render_hyprland_lua(c, h)),
         (RIG_ROOT / "workspaces/personal/dotfiles/hypr/scripts/powermenu.sh", render_powermenu(c)),
     ]
 

@@ -50,6 +50,8 @@ Every preset JSON must include `"name"` and `"colors"` with `#rrggbb` hex values
 | **Lockscreen Shader** | `lock_bg_top`, `lock_bg_bot`, `lock_violet`, `lock_blue`, `lock_cyan`, `lock_mint` | Compiled into `aurora.frag` / `aurora.frag.qsb` (4-stop flowing gradient + base) |
 | **`agy` Overrides** | `agy_accent`, `agy_border`, `agy_muted`, `agy_dim`, `agy_user`, `agy_link`, `agy_task`, `agy_string`, `agy_comment`, `agy_func`, `agy_atom`, `agy_builtin`, `agy_operator` | Tuned for readability over Ghostty's translucent blur (diff washes & hover tints are auto-derived in `build_theme.py`) |
 
+Optional top-level `"hypr"` object (defaults to `aurora-slate` values if omitted): `gaps_in`, `gaps_out`, `border_size`, `border_angle`, `rounding`, `rounding_power`, `active_opacity`, `inactive_opacity`, `shadow_range`, `shadow_render_power`, `shadow_color`, `blur_size`, `blur_passes`, `blur_vibrancy`.
+
 ## Adding a New Preset
 
 1. Copy an existing file in `configs/theme/presets/` (e.g. `aurora-slate.json`) to `presets/<slug>.json` (slug: lowercase `[a-z0-9][a-z0-9._-]*`).

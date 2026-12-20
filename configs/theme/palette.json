@@ -37,5 +37,21 @@
     "agy_atom": "#ffab70",
     "agy_builtin": "#f0a6ca",
     "agy_operator": "#a49ac0"
+  },
+  "hypr": {
+    "gaps_in": 12,
+    "gaps_out": 22,
+    "border_size": 2,
+    "border_angle": 135,
+    "rounding": 14,
+    "rounding_power": 3,
+    "active_opacity": 0.97,
+    "inactive_opacity": 0.93,
+    "shadow_range": 14,
+    "shadow_render_power": 3,
+    "shadow_color": "0xcc140b24",
+    "blur_size": 6,
+    "blur_passes": 2,
+    "blur_vibrancy": 0.28
   }
 }

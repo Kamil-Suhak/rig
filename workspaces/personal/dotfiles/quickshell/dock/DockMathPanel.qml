@@ -102,7 +102,7 @@ ColumnLayout {
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 font.bold: true
-                color: (dock.mathStrokes.length > 0 && !dock.mathSolving) ? "#0e141b" : Theme.textMuted
+                color: (dock.mathStrokes.length > 0 && !dock.mathSolving) ? Theme.bgDeep : Theme.textMuted
             }
             MouseArea {
                 id: dockSlvMouse
@@ -118,7 +118,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         radius: Theme.radiusPill
-        color: "#0e141b"
+        color: Theme.bgDeep
         border.width: 1
         border.color: Theme.borderSubtle
         clip: true
@@ -132,7 +132,7 @@ ColumnLayout {
 
             onPaint: {
                 var ctx = getContext("2d")
-                ctx.fillStyle = "#0e141b"
+                ctx.fillStyle = Theme.bgDeep
                 ctx.fillRect(0, 0, width, height)
                 ctx.fillStyle = "rgba(216, 226, 236, 0.08)"
                 for (var gx = 24; gx < width; gx += 24) {
@@ -140,7 +140,7 @@ ColumnLayout {
                         ctx.fillRect(gx, gy, 1.5, 1.5)
                     }
                 }
-                ctx.strokeStyle = "#d8e2ec"
+                ctx.strokeStyle = Theme.textPrimary
                 ctx.lineWidth = 3.0
                 ctx.lineCap = "round"
                 ctx.lineJoin = "round"

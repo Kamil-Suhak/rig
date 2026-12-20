@@ -775,6 +775,21 @@ class RigApp:
 
         if self.should_process("dotfiles"):
             print(ctext("\n[Desktop Dotfiles]", "yellow"))
+            theme_builder = SCRIPT_DIR / "configs" / "theme" / "build_theme.py"
+            if theme_builder.is_file():
+                cmd = [sys.executable, str(theme_builder), "--check" if self.args.what_if else "--reload"]
+                res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                if self.args.what_if:
+                    if res.returncode == 0:
+                        badge("OK", "darkgray", "Theme files in sync with palette.json")
+                    else:
+                        badge("WHAT-IF", "cyan", "Would regenerate Aurora Slate theme files from palette.json")
+                elif res.returncode == 0:
+                    summary = (res.stdout.strip().splitlines() or ["Theme applied"])[-1]
+                    badge("THEME", "green", summary)
+                    applied += 1
+                else:
+                    badge("WARN", "darkyellow", f"Theme build failed: {(res.stderr or res.stdout).strip()}")
             for link in self.get_desired_dotfile_links(workspace):
                 if self.sync_link(link["source"], link["target"], f"dotfiles/{link['name']}"):
                     applied += 1

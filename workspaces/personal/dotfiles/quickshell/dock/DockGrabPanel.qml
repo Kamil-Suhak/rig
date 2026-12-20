@@ -68,7 +68,7 @@ ColumnLayout {
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 font.bold: true
-                color: "#0e141b"
+                color: Theme.bgDeep
             }
             MouseArea {
                 id: ocrBtnMouse
@@ -119,7 +119,7 @@ ColumnLayout {
             Layout.preferredWidth: 160
             Layout.fillHeight: true
             radius: Theme.radiusPill
-            color: "#0e141b"
+            color: Theme.bgDeep
             border.width: 1
             border.color: Theme.borderSubtle
             clip: true

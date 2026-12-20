@@ -174,7 +174,7 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: modelData.isToday
-                            color: modelData.isToday ? "#0e141b" : (modelData.inMonth ? Theme.textPrimary : Theme.textMuted)
+                            color: modelData.isToday ? Theme.bgDeep : (modelData.inMonth ? Theme.textPrimary : Theme.textMuted)
                             opacity: modelData.inMonth ? 1.0 : 0.45
                         }
                     }

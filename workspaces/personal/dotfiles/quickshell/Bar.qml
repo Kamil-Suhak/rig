@@ -316,7 +316,7 @@ Scope {
                             text: "\uf1bc"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeIcon
-                            color: spotatuiPill.isVisible ? "#0e141b" : (spotatuiPill.isOpen ? Theme.mint : Theme.textMuted)
+                            color: spotatuiPill.isVisible ? Theme.bgDeep : (spotatuiPill.isOpen ? Theme.mint : Theme.textMuted)
                             opacity: spotatuiPill.isOpen ? 1.0 : 0.45
                         }
 
@@ -365,7 +365,7 @@ Scope {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeBar
                                 font.bold: modelData.active
-                                color: modelData.active ? "#0e141b" : (modelData.urgent ? Theme.coral : Theme.textMuted)
+                                color: modelData.active ? Theme.bgDeep : (modelData.urgent ? Theme.coral : Theme.textMuted)
                             }
 
                             MouseArea {
@@ -766,7 +766,7 @@ Scope {
                         implicitHeight: 26
                         implicitWidth: visible ? (micRow.implicitWidth + 14) : 0
                         radius: Theme.radiusPill
-                        color: micMouse.containsMouse ? Theme.bgHover : (srcMuted ? "#26e5c07b" : "#2ef7768e")
+                        color: micMouse.containsMouse ? Theme.bgHover : (srcMuted ? Theme.amberPillBg : Theme.coralPillBg)
                         border.width: 1
                         border.color: srcMuted ? Theme.amber : Theme.coral
 

@@ -235,7 +235,7 @@ Scope {
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             font.bold: true
-                            color: (mathScope.strokes.length > 0 && !mathScope.solving) ? "#0e141b" : Theme.textMuted
+                            color: (mathScope.strokes.length > 0 && !mathScope.solving) ? Theme.bgDeep : Theme.textMuted
                         }
                         MouseArea {
                             id: solveMouse
@@ -336,7 +336,7 @@ Scope {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: Theme.radiusPill
-                    color: "#0e141b"
+                    color: Theme.bgDeep
                     border.width: 1
                     border.color: Theme.borderSubtle
                     clip: true
@@ -348,7 +348,7 @@ Scope {
 
                         onPaint: {
                             var ctx = getContext("2d")
-                            ctx.fillStyle = "#0e141b"
+                            ctx.fillStyle = Theme.bgDeep
                             ctx.fillRect(0, 0, width, height)
 
                             // Subtle dot grid
@@ -359,7 +359,7 @@ Scope {
                                 }
                             }
 
-                            ctx.strokeStyle = "#d8e2ec"
+                            ctx.strokeStyle = Theme.textPrimary
                             ctx.lineWidth = 3.2
                             ctx.lineCap = "round"
                             ctx.lineJoin = "round"

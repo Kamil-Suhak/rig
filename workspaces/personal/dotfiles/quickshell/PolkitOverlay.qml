@@ -163,7 +163,7 @@ Scope {
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeSmall
                             font.bold: true
-                            color: "#0e141b"
+                            color: Theme.bgDeep
                         }
                         MouseArea {
                             anchors.fill: parent

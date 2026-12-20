@@ -106,7 +106,7 @@ PopoverWindow {
                             text: modelData.icon
                             font.family: Theme.fontFamily
                             font.pixelSize: 18
-                            color: isCurrent ? "#0e141b" : (pmMouse.containsMouse ? Theme.textPrimary : Theme.textMuted)
+                            color: isCurrent ? Theme.bgDeep : (pmMouse.containsMouse ? Theme.textPrimary : Theme.textMuted)
                             scale: pmMouse.containsMouse && !isCurrent ? 1.15 : 1.0
 
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -164,7 +164,7 @@ PopoverWindow {
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         font.bold: true
-                        color: "#0e141b"
+                        color: Theme.bgDeep
                     }
                     MouseArea {
                         anchors.fill: parent

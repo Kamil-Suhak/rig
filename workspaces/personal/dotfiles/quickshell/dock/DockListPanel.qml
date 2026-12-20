@@ -37,7 +37,7 @@ ColumnLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     font.bold: active
-                    color: active ? "#0e141b" : Theme.textMuted
+                    color: active ? Theme.bgDeep : Theme.textMuted
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -105,7 +105,7 @@ ColumnLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     font.bold: active
-                    color: active ? "#0e141b" : Theme.textMuted
+                    color: active ? Theme.bgDeep : Theme.textMuted
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -251,7 +251,7 @@ ColumnLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     font.bold: active
-                    color: active ? "#0e141b" : Theme.textMuted
+                    color: active ? Theme.bgDeep : Theme.textMuted
                 }
                 MouseArea {
                     anchors.fill: parent

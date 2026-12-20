@@ -1683,7 +1683,7 @@ Scope {
                         color: Theme.bgElevated
                         border.width: 1
                         border.color: {
-                            if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return dockScope.detectedInfo.accent || Theme.cyan
+                            if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return Theme.accent(dockScope.detectedInfo.accent)
                             if (dockScope.activeMode === "vs" || dockScope.activeMode === "ask" || dockScope.activeMode === "math" || dockScope.activeMode === "grab") return Theme.cyan
                             if (dockScope.activeMode === "cb" || dockScope.activeMode === "note" || dockScope.activeMode === "brief") return Theme.mint
                             if (dockScope.activeMode === "agy" || dockScope.activeMode === "wp") return Theme.violet
@@ -1716,7 +1716,7 @@ Scope {
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: true
-                            color: (dockScope.activeMode === "detect" && dockScope.detectedInfo) ? (dockScope.detectedInfo.accent || Theme.cyan) : Theme.cyan
+                            color: (dockScope.activeMode === "detect" && dockScope.detectedInfo) ? Theme.accent(dockScope.detectedInfo.accent) : Theme.cyan
                         }
                     }
 

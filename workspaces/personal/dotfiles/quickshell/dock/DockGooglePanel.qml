@@ -33,7 +33,7 @@ ColumnLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     font.bold: active
-                    color: active ? "#0e141b" : Theme.textMuted
+                    color: active ? Theme.bgDeep : Theme.textMuted
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -291,7 +291,7 @@ ColumnLayout {
                         text: dock.ggTabIdx === 0 ? "Open" : "Download"
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
-                        color: actMouse.containsMouse ? "#0e141b" : Theme.textPrimary
+                        color: actMouse.containsMouse ? Theme.bgDeep : Theme.textPrimary
                     }
 
                     MouseArea {

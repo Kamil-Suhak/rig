@@ -96,7 +96,7 @@ function detectJwt(trimmed) {
         return {
             type: "jwt",
             badge: "JWT",
-            accent: expired ? "#f7768e" : "#bb9af7",
+            accent: expired ? "coral" : "violet",
             title: (hdr.alg || "alg?") + (pay.sub ? (" · sub: " + pay.sub) : ""),
             subtitle: expiry + (pay.iss ? (" · iss: " + pay.iss) : ""),
             body: payloadPretty,
@@ -186,7 +186,7 @@ function detectTimestamp(trimmed) {
     return {
         type: "timestamp",
         badge: "EPOCH",
-        accent: "#33ccff",
+        accent: "cyan",
         title: local + "  (" + rel + ")",
         subtitle: "UTC: " + utc,
         body: "",
@@ -248,7 +248,7 @@ function detectCron(trimmed) {
     return {
         type: "cron",
         badge: "CRON",
-        accent: "#e5c07b",
+        accent: "amber",
         title: "Next: " + hits[0],
         subtitle: hits.slice(1).join("  ·  "),
         body: "",
@@ -264,7 +264,7 @@ function detectNumberBase(trimmed) {
     return {
         type: "base",
         badge: "BASE",
-        accent: "#00ff99",
+        accent: "mint",
         title: "dec: " + val + "  ·  hex: 0x" + val.toString(16).toUpperCase(),
         subtitle: "bin: 0b" + val.toString(2),
         body: "",
@@ -282,7 +282,7 @@ function detectUuid(trimmed) {
     return {
         type: "uuid",
         badge: "UUID",
-        accent: "#00ff99",
+        accent: "mint",
         title: u,
         subtitle: "Random UUID v4 · Enter to copy",
         body: "",

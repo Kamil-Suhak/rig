@@ -316,7 +316,7 @@ PopoverWindow {
                 implicitWidth: 24
                 implicitHeight: 24
                 radius: 6
-                color: stopMouse.containsMouse ? "#26f7768e" : "transparent"
+                color: stopMouse.containsMouse ? Theme.coralTintBg : "transparent"
 
                 Text {
                     anchors.centerIn: parent
@@ -374,7 +374,7 @@ PopoverWindow {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 height: 1
-                                color: "#1f2b3b4e"
+                                color: Theme.divider
                             }
 
                             RowLayout {
@@ -471,7 +471,7 @@ PopoverWindow {
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeSmall
                         font.bold: true
-                        color: "#0e141b"
+                        color: Theme.bgDeep
                     }
 
                     MouseArea {
@@ -509,7 +509,7 @@ PopoverWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: 4
-                        color: pinTab.active ? Theme.bgHover : (pinMouse.containsMouse ? "#1433ccff" : "transparent")
+                        color: pinTab.active ? Theme.bgHover : (pinMouse.containsMouse ? Theme.bgHoverSubtle : "transparent")
 
                         Text {
                             anchors.centerIn: parent
@@ -569,7 +569,7 @@ PopoverWindow {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeSmall
                     font.bold: true
-                    color: "#0e141b"
+                    color: Theme.bgDeep
                 }
 
                 MouseArea {
@@ -648,7 +648,7 @@ PopoverWindow {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 height: 1
-                                color: "#1f2b3b4e"
+                                color: Theme.divider
                             }
 
                             RowLayout {
@@ -659,9 +659,9 @@ PopoverWindow {
                                     implicitWidth: 40
                                     implicitHeight: 24
                                     radius: 6
-                                    color: depRow.isTram ? "#2033ccff" : "#22bb9af7"
+                                    color: depRow.isTram ? Theme.cyanTintBg : Theme.violetTintBg
                                     border.width: 1
-                                    border.color: depRow.isTram ? "#5533ccff" : "#55bb9af7"
+                                    border.color: depRow.isTram ? Theme.cyanTintBorder : Theme.violetTintBorder
 
                                     Text {
                                         anchors.centerIn: parent
@@ -738,9 +738,9 @@ PopoverWindow {
                             Layout.fillWidth: true
                             implicitHeight: alertText.implicitHeight + 16
                             radius: 6
-                            color: "#1ae5c07b"
+                            color: Theme.amberTintBg
                             border.width: 1
-                            border.color: "#44e5c07b"
+                            border.color: Theme.amberTintBorder
 
                             Text {
                                 id: alertText

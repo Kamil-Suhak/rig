@@ -425,7 +425,7 @@ PopoverWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             radius: 4
-                            color: sourceTab.active ? Theme.bgHover : (tabMouse.containsMouse ? "#1433ccff" : "transparent")
+                            color: sourceTab.active ? Theme.bgHover : (tabMouse.containsMouse ? Theme.bgHoverSubtle : "transparent")
 
                             Row {
                                 anchors.centerIn: parent
@@ -544,7 +544,7 @@ PopoverWindow {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         height: 1
-                        color: "#1f2b3b4e"
+                        color: Theme.divider
                     }
 
                     Rectangle {

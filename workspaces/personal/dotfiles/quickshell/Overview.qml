@@ -137,7 +137,7 @@ Scope {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: modelData.active ? "#0e141b" : Theme.cyan
+                                        color: modelData.active ? Theme.bgDeep : Theme.cyan
                                     }
                                 }
 

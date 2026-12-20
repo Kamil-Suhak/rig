@@ -43,7 +43,7 @@ ColumnLayout {
                 text: det ? (det.subtitle || "") : ""
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
-                color: (det && det.type === "jwt") ? (det.accent || Theme.violet) : Theme.textMuted
+                color: (det && det.type === "jwt") ? Theme.accent(det.accent || "violet") : Theme.textMuted
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }

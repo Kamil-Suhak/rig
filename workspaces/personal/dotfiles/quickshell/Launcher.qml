@@ -516,7 +516,7 @@ Scope {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 font.bold: activeTab
-                                color: activeTab ? "#0e141b" : Theme.textMuted
+                                color: activeTab ? Theme.bgDeep : Theme.textMuted
                             }
                             MouseArea {
                                 anchors.fill: parent

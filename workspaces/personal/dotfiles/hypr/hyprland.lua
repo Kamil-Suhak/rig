@@ -389,3 +389,12 @@ hl.window_rule({
     float  = true,
     center = true,
 })
+
+-- Aurora Slate palette picker GUI
+hl.window_rule({
+    name   = "aurora-picker-float",
+    match  = { class = "^aurora-picker$" },
+    float  = true,
+    center = true,
+    size   = "440 540",
+})

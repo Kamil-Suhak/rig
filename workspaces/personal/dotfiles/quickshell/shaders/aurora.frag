@@ -19,7 +19,7 @@ void main() {
     vec2 uv = qt_TexCoord0;
     float t = uTime;
 
-    // Deep Aurora Slate midnight base
+    // Deep Aurora Slate midnight base (generated from configs/theme/palette.json)
     vec3 bgTop = vec3(0.035, 0.051, 0.082);
     vec3 bgBot = vec3(0.043, 0.086, 0.106);
     vec3 col = mix(bgTop, bgBot, uv.y);
@@ -33,7 +33,7 @@ void main() {
         + 0.062 * sin(x * 2.6 - t * 0.78 + 2.2)
         + 0.030 * sin(x * 4.8 - t * 1.30 + 0.9);
 
-    // Crisp anti-aliased curtain edge (tighter than 0.06 so waves stay sharp)
+    // Crisp anti-aliased curtain edge
     float bandMask = smoothstep(topWave - 0.012, topWave + 0.012, uv.y)
                    * (1.0 - smoothstep(botWave - 0.012, botWave + 0.012, uv.y));
 
@@ -41,10 +41,10 @@ void main() {
     float flow = uv.x * 1.15 - t * 0.12 + 0.14 * sin(uv.y * 3.2 + t * 0.45);
     float p = fract(flow);
 
-    vec3 cViolet = vec3(0.36, 0.27, 0.66);
-    vec3 cBlue   = vec3(0.15, 0.43, 0.70);
-    vec3 cCyan   = vec3(0.20, 0.70, 0.86);
-    vec3 cMint   = vec3(0.10, 0.78, 0.58);
+    vec3 cViolet = vec3(0.361, 0.271, 0.659);
+    vec3 cBlue   = vec3(0.149, 0.431, 0.702);
+    vec3 cCyan   = vec3(0.200, 0.702, 0.859);
+    vec3 cMint   = vec3(0.102, 0.780, 0.580);
 
     vec3 waveCol;
     if (p < 0.25) {
@@ -57,7 +57,7 @@ void main() {
         waveCol = mix(cMint, cViolet, smoothstep(0.75, 1.0, p));
     }
 
-    // Subtle secondary dark veil along top & bottom like the reference
+    // Subtle secondary dark veil along top & bottom
     float topVeil = 1.0 - 0.36 * (1.0 - smoothstep(topWave, topWave + 0.08, uv.y));
     float botVeil = 1.0 - 0.42 * smoothstep(botWave - 0.08, botWave, uv.y);
 

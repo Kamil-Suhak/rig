@@ -1,4 +1,4 @@
-# Aurora Slate theme for Yazi
+# Aurora Slate theme for Yazi (generated from configs/theme/palette.json)
 
 [mgr]
 cwd = { fg = "#33ccff", bold = true }

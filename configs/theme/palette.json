@@ -1,0 +1,45 @@
+{
+  "name": "Aurora Slate",
+  "colors": {
+    "bg": "#0e141b",
+    "bg_line": "#141d29",
+    "bg_elevated": "#182230",
+    "bg_elevated_hi": "#223042",
+    "bg_sel": "#1e3246",
+    "bg_sel_primary": "#25445f",
+    "border": "#2b3b4e",
+    "fg": "#d8e2ec",
+    "fg_dim": "#9fb0c3",
+    "muted": "#6c7d91",
+
+    "aurora_start": "#33ccff",
+    "aurora_end": "#00ff99",
+
+    "cyan": "#33ccff",
+    "mint": "#00ff99",
+    "amber": "#e5c07b",
+    "coral": "#f7768e",
+    "violet": "#bb9af7",
+
+    "lock_bg_top": "#090d15",
+    "lock_bg_bot": "#0b161b",
+    "lock_violet": "#5c45a8",
+    "lock_blue": "#266eb3",
+    "lock_cyan": "#33b3db",
+    "lock_mint": "#1ac794",
+
+    "agy_accent": "#6ec5e0",
+    "agy_border": "#324459",
+    "agy_muted": "#8496aa",
+    "agy_dim": "#617387",
+    "agy_user": "#7be8b6",
+    "agy_link": "#7be8b6",
+    "agy_task": "#e5c07b",
+    "agy_string": "#7be8b6",
+    "agy_comment": "#5c6f84",
+    "agy_func": "#7aa2f7",
+    "agy_atom": "#ff9e64",
+    "agy_builtin": "#00e0a0",
+    "agy_operator": "#8c9eb3"
+  }
+}

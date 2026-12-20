@@ -1,4 +1,4 @@
-# Aurora Slate theme & defaults for Zathura
+# Aurora Slate theme & defaults for Zathura (generated from configs/theme/palette.json)
 
 set font "JetBrainsMono Nerd Font 11"
 set selection-clipboard "clipboard"

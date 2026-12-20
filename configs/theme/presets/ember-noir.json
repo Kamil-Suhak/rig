@@ -1,0 +1,45 @@
+{
+  "name": "Ember Noir",
+  "colors": {
+    "bg": "#141110",
+    "bg_line": "#1c1715",
+    "bg_elevated": "#231c19",
+    "bg_elevated_hi": "#302622",
+    "bg_sel": "#362620",
+    "bg_sel_primary": "#473028",
+    "border": "#453630",
+    "fg": "#ebe2dc",
+    "fg_dim": "#bfb0a6",
+    "muted": "#87766c",
+
+    "aurora_start": "#ff9e64",
+    "aurora_end": "#f7768e",
+
+    "cyan": "#f59e6b",
+    "mint": "#e5c07b",
+    "amber": "#ffcb77",
+    "coral": "#f7768e",
+    "violet": "#d48ec2",
+
+    "lock_bg_top": "#0f0b0a",
+    "lock_bg_bot": "#1b100f",
+    "lock_violet": "#6e2e4f",
+    "lock_blue": "#9c3d4f",
+    "lock_cyan": "#d96e43",
+    "lock_mint": "#e8a84a",
+
+    "agy_accent": "#e8a378",
+    "agy_border": "#473832",
+    "agy_muted": "#9c8b81",
+    "agy_dim": "#75665e",
+    "agy_user": "#ffcb77",
+    "agy_link": "#f7a3b4",
+    "agy_task": "#ffcb77",
+    "agy_string": "#e5c07b",
+    "agy_comment": "#706058",
+    "agy_func": "#f59e6b",
+    "agy_atom": "#f7768e",
+    "agy_builtin": "#ffcb77",
+    "agy_operator": "#a6958b"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "Arctic Sage",
+  "colors": {
+    "bg": "#0e1514",
+    "bg_line": "#141f1d",
+    "bg_elevated": "#182624",
+    "bg_elevated_hi": "#223632",
+    "bg_sel": "#1f3833",
+    "bg_sel_primary": "#284a43",
+    "border": "#2d4540",
+    "fg": "#dce8e5",
+    "fg_dim": "#a3bab5",
+    "muted": "#6e8781",
+
+    "aurora_start": "#4fd1c5",
+    "aurora_end": "#8ce99a",
+
+    "cyan": "#4fd1c5",
+    "mint": "#8ce99a",
+    "amber": "#e5c87b",
+    "coral": "#f28482",
+    "violet": "#a8a2e8",
+
+    "lock_bg_top": "#09100f",
+    "lock_bg_bot": "#0c1916",
+    "lock_violet": "#255754",
+    "lock_blue": "#216e68",
+    "lock_cyan": "#38a89d",
+    "lock_mint": "#6fd188",
+
+    "agy_accent": "#76bfb8",
+    "agy_border": "#334d47",
+    "agy_muted": "#87a09a",
+    "agy_dim": "#637a75",
+    "agy_user": "#9be3a8",
+    "agy_link": "#78d6c6",
+    "agy_task": "#e5c87b",
+    "agy_string": "#9be3a8",
+    "agy_comment": "#5f7872",
+    "agy_func": "#78c2d4",
+    "agy_atom": "#f2a679",
+    "agy_builtin": "#6fd1b8",
+    "agy_operator": "#8ca6a0"
+  }
+}

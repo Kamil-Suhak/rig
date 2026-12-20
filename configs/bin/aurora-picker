@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gtk  # noqa: E402
 
 THEME_DIR = Path(__file__).resolve().parents[1] / "theme"
+PRESETS_DIR = THEME_DIR / "presets"
 PALETTE_PATH = THEME_DIR / "palette.json"
 BUILD_SCRIPT = THEME_DIR / "build_theme.py"
 
@@ -84,6 +85,18 @@ class AuroraPickerApp(Gtk.Application):
         self.labels = [dict(FIELD_LABELS).get(k, k) for k in self.keys]
         self.updating = False
         self.css_provider = Gtk.CssProvider()
+        self.presets = self._load_presets()
+
+    def _load_presets(self) -> list[tuple[str, dict]]:
+        if not PRESETS_DIR.is_dir():
+            return []
+        out: list[tuple[str, dict]] = []
+        for p in sorted(PRESETS_DIR.glob("*.json")):
+            try:
+                out.append((p.stem, json.loads(p.read_text(encoding="utf-8"))))
+            except (OSError, json.JSONDecodeError):
+                continue
+        return out
 
     def do_activate(self) -> None:
         win = Gtk.ApplicationWindow(application=self, title="Aurora Slate Picker")
@@ -102,6 +115,16 @@ class AuroraPickerApp(Gtk.Application):
         root.set_margin_start(16)
         root.set_margin_end(16)
         win.set_child(root)
+
+        # Preset selector (when presets exist)
+        if self.presets:
+            preset_labels = ["Preset: (current)"] + [
+                d.get("name", s) for s, d in self.presets
+            ]
+            self.preset_dd = Gtk.DropDown.new_from_strings(preset_labels)
+            self.preset_dd.set_selected(0)
+            self.preset_dd.connect("notify::selected", self.on_preset_changed)
+            root.append(self.preset_dd)
 
         # Live gradient previews (Hyprland border + Lockscreen shader)
         self.preview_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -178,6 +201,17 @@ class AuroraPickerApp(Gtk.Application):
         self.chooser.set_rgba(hex_to_rgba(self.colors[key]))
         self.status_label.set_text(f"{key}: {self.colors[key]}")
         self.updating = False
+
+    def on_preset_changed(self, dropdown: Gtk.DropDown, _pspec: object) -> None:
+        idx = dropdown.get_selected()
+        if idx <= 0 or idx > len(self.presets):
+            return
+        slug, preset_data = self.presets[idx - 1]
+        self.data = json.loads(json.dumps(preset_data))
+        self.colors = {k: v.lower() for k, v in self.data.get("colors", {}).items()}
+        self.sync_chooser_to_selected()
+        self.refresh_css()
+        self.status_label.set_text(f"Loaded {preset_data.get('name', slug)} (unsaved)")
 
     def on_field_changed(self, _dropdown: Gtk.DropDown, _pspec: object) -> None:
         self.sync_chooser_to_selected()

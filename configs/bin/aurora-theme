@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Preset manager & compact interactive ANSI picker for Aurora Slate themes."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+THEME_DIR = Path(__file__).resolve().parents[1] / "theme"
+PRESETS_DIR = THEME_DIR / "presets"
+PALETTE_PATH = THEME_DIR / "palette.json"
+BUILD_SCRIPT = THEME_DIR / "build_theme.py"
+PICKER_BIN = Path(__file__).resolve().parent / "aurora-picker"
+
+DEFAULT_PRESET = "aurora-slate"
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def _hex_to_rgb(hx: str) -> tuple[int, int, int]:
+    h = hx.lstrip("#")
+    if len(h) != 6:
+        return (128, 128, 128)
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _swatch(hx: str, width: int = 2) -> str:
+    r, g, b = _hex_to_rgb(hx)
+    return f"\033[48;2;{r};{g};{b}m" + (" " * width) + "\033[0m"
+
+
+def _gradient_bar(colors: dict[str, str]) -> str:
+    stops = [
+        colors.get("bg", "#0e141b"),
+        colors.get("lock_violet", colors.get("violet", "#5c45a8")),
+        colors.get("lock_blue", colors.get("cyan", "#266eb3")),
+        colors.get("lock_cyan", colors.get("aurora_start", "#33b3db")),
+        colors.get("lock_mint", colors.get("aurora_end", "#1ac794")),
+    ]
+    return "".join(_swatch(s, 3) for s in stops)
+
+
+def list_presets() -> list[tuple[str, dict]]:
+    if not PRESETS_DIR.is_dir():
+        return []
+    items: list[tuple[str, dict]] = []
+    for p in sorted(PRESETS_DIR.glob("*.json")):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        items.append((p.stem, data))
+    return items
+
+
+def active_colors_snapshot() -> dict[str, str]:
+    try:
+        data = json.loads(PALETTE_PATH.read_text(encoding="utf-8"))
+        return {k: v.lower() for k, v in data.get("colors", {}).items()}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def is_active_preset(data: dict, active: dict[str, str]) -> bool:
+    if not active:
+        return False
+    colors = {k: v.lower() for k, v in data.get("colors", {}).items()}
+    return colors == active
+
+
+def run_build(reload_wm: bool = True, check: bool = False) -> int:
+    cmd = [sys.executable, str(BUILD_SCRIPT)]
+    if check:
+        cmd.append("--check")
+    elif reload_wm:
+        cmd.append("--reload")
+    return subprocess.run(cmd, check=False).returncode
+
+
+def cmd_list() -> int:
+    presets = list_presets()
+    if not presets:
+        print(f"No presets found in {PRESETS_DIR}")
+        return 1
+    active = active_colors_snapshot()
+    print()
+    for idx, (slug, data) in enumerate(presets, 1):
+        label = data.get("name", slug)
+        mark = "\033[1;32m*\033[0m" if is_active_preset(data, active) else " "
+        bar = _gradient_bar(data.get("colors", {}))
+        print(f"  {mark} {idx}. {bar}  {slug:<18} \033[2m{label}\033[0m")
+    print()
+    return 0
+
+
+def cmd_use(slug: str) -> int:
+    target = PRESETS_DIR / f"{slug}.json"
+    if not target.is_file():
+        print(f"Preset not found: {slug}", file=sys.stderr)
+        print("Available:", ", ".join(s for s, _ in list_presets()), file=sys.stderr)
+        return 1
+    data = json.loads(target.read_text(encoding="utf-8"))
+    PALETTE_PATH.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    rc = run_build(reload_wm=True)
+    if rc == 0:
+        print(f"Active preset: {data.get('name', slug)} ({slug})")
+    return rc
+
+
+def cmd_save(slug: str) -> int:
+    slug = slug.strip().lower()
+    if not NAME_RE.match(slug):
+        print(f"Invalid preset name '{slug}' (use lowercase letters, digits, -, _, .)", file=sys.stderr)
+        return 1
+    data = json.loads(PALETTE_PATH.read_text(encoding="utf-8"))
+    data["name"] = slug.replace("-", " ").replace("_", " ").title()
+    PRESETS_DIR.mkdir(parents=True, exist_ok=True)
+    out = PRESETS_DIR / f"{slug}.json"
+    out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved preset: {out}")
+    return 0
+
+
+def cmd_rm(slug: str, force: bool = False) -> int:
+    if slug == DEFAULT_PRESET and not force:
+        print(f"Refusing to remove default preset '{DEFAULT_PRESET}' (pass --force to override)", file=sys.stderr)
+        return 1
+    target = PRESETS_DIR / f"{slug}.json"
+    if not target.is_file():
+        print(f"Preset not found: {slug}", file=sys.stderr)
+        return 1
+    target.unlink()
+    print(f"Removed preset: {slug}")
+    return 0
+
+
+def cmd_gui() -> int:
+    return subprocess.run([sys.executable, str(PICKER_BIN)], check=False).returncode
+
+
+def cmd_interactive() -> int:
+    presets = list_presets()
+    if not presets:
+        print(f"No presets found in {PRESETS_DIR}")
+        return 1
+    cmd_list()
+    print("  [1-N] switch preset   [g] open color wheel GUI   [q] quit")
+    try:
+        choice = input("\nSelect preset: ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return 0
+    if choice in ("", "q", "quit"):
+        return 0
+    if choice == "g":
+        return cmd_gui()
+    if choice.isdigit():
+        idx = int(choice) - 1
+        if 0 <= idx < len(presets):
+            return cmd_use(presets[idx][0])
+    # Allow typing preset slug directly
+    return cmd_use(choice)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Manage Aurora Slate theme presets")
+    sub = parser.add_subparsers(dest="command")
+
+    sub.add_parser("list", help="List available presets with swatch previews")
+
+    p_use = sub.add_parser("use", help="Activate a preset across all apps")
+    p_use.add_argument("name", help="Preset slug (e.g. amethyst-dusk)")
+
+    p_save = sub.add_parser("save", help="Save current palette.json as a preset")
+    p_save.add_argument("name", help="New preset slug")
+
+    p_rm = sub.add_parser("rm", help="Delete a preset")
+    p_rm.add_argument("name", help="Preset slug")
+    p_rm.add_argument("--force", action="store_true", help="Allow deleting default preset")
+
+    sub.add_parser("gui", help="Open floating GTK4 color wheel picker")
+    sub.add_parser("check", help="Check if generated theme files are in sync")
+
+    args = parser.parse_args()
+    if args.command is None:
+        return cmd_interactive()
+    if args.command == "list":
+        return cmd_list()
+    if args.command == "use":
+        return cmd_use(args.name)
+    if args.command == "save":
+        return cmd_save(args.name)
+    if args.command == "rm":
+        return cmd_rm(args.name, force=args.force)
+    if args.command == "gui":
+        return cmd_gui()
+    if args.command == "check":
+        return run_build(check=True)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

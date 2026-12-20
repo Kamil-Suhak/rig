@@ -1,0 +1,45 @@
+{
+  "name": "Amethyst Dusk",
+  "colors": {
+    "bg": "#12101d",
+    "bg_line": "#191529",
+    "bg_elevated": "#1f1b33",
+    "bg_elevated_hi": "#2b2545",
+    "bg_sel": "#2e244d",
+    "bg_sel_primary": "#3c2e66",
+    "border": "#3b3259",
+    "fg": "#e2ddf2",
+    "fg_dim": "#b3a9cf",
+    "muted": "#7d729c",
+
+    "aurora_start": "#bb9af7",
+    "aurora_end": "#ff79c6",
+
+    "cyan": "#a78bfa",
+    "mint": "#7ce8d0",
+    "amber": "#f2c98a",
+    "coral": "#ff6ea9",
+    "violet": "#d2a8ff",
+
+    "lock_bg_top": "#0c0916",
+    "lock_bg_bot": "#170e24",
+    "lock_violet": "#6b3fa0",
+    "lock_blue": "#4c46b8",
+    "lock_cyan": "#b35fd4",
+    "lock_mint": "#ff6fb5",
+
+    "agy_accent": "#b99cf2",
+    "agy_border": "#403563",
+    "agy_muted": "#958ab5",
+    "agy_dim": "#6e638c",
+    "agy_user": "#ff9ad5",
+    "agy_link": "#8be0ce",
+    "agy_task": "#f2c98a",
+    "agy_string": "#8be0ce",
+    "agy_comment": "#6b5f8a",
+    "agy_func": "#9daeff",
+    "agy_atom": "#ffab70",
+    "agy_builtin": "#7ce8d0",
+    "agy_operator": "#a49ac0"
+  }
+}

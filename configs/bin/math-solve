@@ -85,7 +85,7 @@ def solve_with_gemini(image_bytes: bytes, api_key: str) -> dict:
 def solve_with_agy(image_path: str) -> dict:
     prompt = f"{PROMPT} Image file path: {image_path}"
     proc = subprocess.run(
-        ["agy", "--model", "gemini-4-hydrogen-low", "--disable-slash-commands", "-p", prompt],
+        ["agy", "--model", "gemini-helium-low", "--disable-slash-commands", "-p", prompt],
         capture_output=True,
         text=True,
         timeout=35,

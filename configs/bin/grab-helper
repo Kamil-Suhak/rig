@@ -100,7 +100,7 @@ def call_gemini_vision(img_path: str, prompt: str) -> str:
     if ask_home.is_dir():
         env["HOME"] = str(ask_home)
     proc = subprocess.run(
-        ["agy", "--model", "gemini-4-hydrogen-low", "-p", f"{prompt}\n\nImage path: {img_path}"],
+        ["agy", "--model", "gemini-helium-low", "-p", f"{prompt}\n\nImage path: {img_path}"],
         stdin=subprocess.DEVNULL,
         cwd="/tmp",
         env=env,

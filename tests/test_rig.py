@@ -835,7 +835,7 @@ class TestAskHelper(unittest.TestCase):
             )
             self.assertEqual(res_run.returncode, 0, res_run.stderr)
             self.assertEqual(res_run.stdout.strip().splitlines(), ["Hello ", "World"])
-            self.assertIn("▸ ask (gemini-4-hydrogen-low)", res_run.stderr)
+            self.assertIn("▸ ask (gemini-helium-low)", res_run.stderr)
             self.assertIn("[agy step interrupted — retrying]", res_run.stderr)
             # Ephemeral state must be cleaned up
             self.assertFalse((conv_dir / "conv-ephem.db").exists())

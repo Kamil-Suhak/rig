@@ -49,7 +49,7 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
         NumberAnimation on uTime {
-            running: root.visible
+            running: root.visible && root.showContent
             from: 0
             to: 628.31853
             duration: 628319
@@ -119,6 +119,10 @@ Item {
             opacity: root.authenticating ? 0.72 : 1.0
             Behavior on opacity { NumberAnimation { duration: 150 } }
             onWidthChanged: requestPaint()
+            Connections {
+                target: Theme
+                function onTextPrimaryChanged() { archLogo.requestPaint() }
+            }
 
             onPaint: {
                 var ctx = getContext("2d")
@@ -129,7 +133,7 @@ Item {
 
                 ctx.shadowColor = "rgba(14, 20, 27, 0.35)"
                 ctx.shadowBlur = 14
-                ctx.fillStyle = "#ffffff"
+                ctx.fillStyle = Theme.textPrimary.toString()
 
                 // Official Arch Linux silhouette (normalized 0..100)
                 ctx.beginPath()
@@ -203,7 +207,7 @@ Item {
 
                     color: root.failed
                         ? Theme.coral
-                        : (root.authenticating ? Theme.cyan : "#ffffff")
+                        : (root.authenticating ? Theme.cyan : Theme.textPrimary)
                     Behavior on color { ColorAnimation { duration: 140 } }
 
                     scale: 0.15

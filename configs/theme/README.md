@@ -22,7 +22,8 @@ Generated targets (all in sync from one file):
   ├── workspaces/personal/dotfiles/zathura/zathurarc
   ├── workspaces/personal/dotfiles/hypr/hyprland.lua                   (active_border gradient only)
   ├── workspaces/personal/dotfiles/hypr/scripts/powermenu.sh           (item accent hexes only)
-  └── workspaces/personal/dotfiles/hangar/theme.css                    (CSS custom properties override)
+  ├── workspaces/personal/dotfiles/hangar/theme.css                    (CSS custom properties override)
+  └── workspaces/personal/dotfiles/ghostty/themes/aurora-theme         (ANSI palette + terminal colors)
 ```
 
 `rig apply` (when `dotfiles` is included) runs `build_theme.py --reload` automatically (and `--check` under `--what-if`).

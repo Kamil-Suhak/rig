@@ -6,7 +6,7 @@ cursor-style = bar
 cursor-style-blink = true
 
 # Look & feel
-theme = Atom One Dark
+theme = aurora-theme
 background-opacity = 0.92
 background-opacity-cells = true
 background-blur-radius = 20

@@ -34,10 +34,16 @@ battery_info() {
 
 wifi_powersave_off() {
   command -v iw >/dev/null 2>&1 || return 0
-  local iface
+  local iface state
   iface="$(iw dev 2>/dev/null | awk '$1=="Interface"{print $2; exit}' || true)"
   [[ -n "$iface" ]] || return 0
-  iw dev "$iface" set power_save off >/dev/null 2>&1 || sudo -n iw dev "$iface" set power_save off >/dev/null 2>&1 || true
+  state="$(iw dev "$iface" get power_save 2>/dev/null | awk '/Power save:/{print $3; exit}' || true)"
+  [[ "$state" == "on" ]] || return 0
+  if iw dev "$iface" set power_save off >/dev/null 2>&1 || sudo -n iw dev "$iface" set power_save off >/dev/null 2>&1; then
+    echo "[watchdog] Disabled Wi-Fi power_save on ${iface}"
+  else
+    echo "[watchdog] Failed to disable Wi-Fi power_save on ${iface} (needs sudo)"
+  fi
 }
 
 start_inhibit() {
@@ -180,18 +186,25 @@ cmd_watchdog() {
   [[ -f "$SERVER_FLAG" ]] || return 0
   if systemctl --user is-active --quiet "$HANGAR_UNIT" 2>/dev/null; then
     if ! curl -sf --max-time 3 http://127.0.0.1:7070/api/health >/dev/null 2>&1; then
-      systemctl --user restart "$HANGAR_UNIT" >/dev/null 2>&1 || true
+      echo "[watchdog] ${HANGAR_UNIT} health check failed — restarting"
+      systemctl --user restart "$HANGAR_UNIT" >/dev/null 2>&1 || echo "[watchdog] Failed to restart ${HANGAR_UNIT}"
     fi
   fi
   if ! systemctl --user is-active --quiet antigravity-cli-daemon.service 2>/dev/null; then
     if command -v agy >/dev/null 2>&1; then
-      agy remote-control start >/dev/null 2>&1 || true
+      echo "[watchdog] antigravity-cli-daemon.service inactive — starting"
+      agy remote-control start >/dev/null 2>&1 || echo "[watchdog] Failed to start antigravity-cli-daemon.service"
     fi
   fi
   # Self-heal upstream Wi-Fi drops (e.g. CONNECTED_SITE) after 2 consecutive failures
   local wifi_fail_file="${RUNTIME_DIR}/rig-wifi-fail-count"
   if ping -c1 -W2 1.1.1.1 >/dev/null 2>&1; then
-    rm -f "$wifi_fail_file"
+    if [[ -f "$wifi_fail_file" ]]; then
+      local prev
+      prev="$(cat "$wifi_fail_file" 2>/dev/null || echo 0)"
+      echo "[watchdog] Wi-Fi recovered after ${prev} failed ping check(s)"
+      rm -f "$wifi_fail_file"
+    fi
   elif command -v nmcli >/dev/null 2>&1; then
     local fails=0
     [[ -r "$wifi_fail_file" ]] && fails="$(cat "$wifi_fail_file" 2>/dev/null || echo 0)"
@@ -199,11 +212,13 @@ cmd_watchdog() {
     fails=$((fails + 1))
     if (( fails >= 2 )); then
       rm -f "$wifi_fail_file"
-      nmcli radio wifi off >/dev/null 2>&1 || true
+      echo "[watchdog] Ping 1.1.1.1 failed (${fails}/2) — toggling Wi-Fi radio off/on"
+      nmcli radio wifi off >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli radio wifi off"
       sleep 3
-      nmcli radio wifi on >/dev/null 2>&1 || true
+      nmcli radio wifi on >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli radio wifi on"
     else
       printf '%s\n' "$fails" > "$wifi_fail_file"
+      echo "[watchdog] Ping 1.1.1.1 failed (${fails}/2) — will reset Wi-Fi on next failure"
     fi
   fi
 }

@@ -104,6 +104,7 @@ write_state() {
 }
 
 reconcile_unlocked() {
+  local skip_iw="${1:-0}"
   read_state
   local cap status
   read -r cap status < <(battery_info)
@@ -145,17 +146,18 @@ reconcile_unlocked() {
       touch "$SERVER_FLAG"
       powerprofilesctl set power-saver >/dev/null 2>&1 || true
       start_inhibit
-      wifi_powersave_off
+      [[ "$skip_iw" == "1" ]] || wifi_powersave_off
       start_hangar
       ;;
   esac
 }
 
 reconcile() {
+  local skip_iw="${1:-0}"
   mkdir -p "$RUNTIME_DIR"
   (
     flock -x 9
-    reconcile_unlocked
+    reconcile_unlocked "$skip_iw"
   ) 9>"$LOCK_FILE"
 }
 
@@ -180,10 +182,25 @@ set_mode() {
   ) 9>"$LOCK_FILE"
 }
 
-cmd_watchdog() {
-  [[ -f "$SERVER_FLAG" ]] || return 0
-  reconcile
-  [[ -f "$SERVER_FLAG" ]] || return 0
+default_gateway() {
+  ip route show default 2>/dev/null | awk '/^default/ {print $3; exit}' || true
+}
+
+wifi_iface() {
+  iw dev 2>/dev/null | awk '$1=="Interface"{print $2; exit}' || true
+}
+
+ping_host() {
+  ping -c1 -W2 "$1" >/dev/null 2>&1
+}
+
+gateway_ok() {
+  local gw
+  gw="$(default_gateway)"
+  [[ -n "$gw" ]] && ping_host "$gw"
+}
+
+check_services() {
   if systemctl --user is-active --quiet "$HANGAR_UNIT" 2>/dev/null; then
     if ! curl -sf --max-time 3 http://127.0.0.1:7070/api/health >/dev/null 2>&1; then
       echo "[watchdog] ${HANGAR_UNIT} health check failed — restarting"
@@ -196,31 +213,130 @@ cmd_watchdog() {
       agy remote-control start >/dev/null 2>&1 || echo "[watchdog] Failed to start antigravity-cli-daemon.service"
     fi
   fi
-  # Self-heal upstream Wi-Fi drops (e.g. CONNECTED_SITE) after 2 consecutive failures
-  local wifi_fail_file="${RUNTIME_DIR}/rig-wifi-fail-count"
-  if ping -c1 -W2 1.1.1.1 >/dev/null 2>&1; then
-    if [[ -f "$wifi_fail_file" ]]; then
-      local prev
-      prev="$(cat "$wifi_fail_file" 2>/dev/null || echo 0)"
-      echo "[watchdog] Wi-Fi recovered after ${prev} failed ping check(s)"
-      rm -f "$wifi_fail_file"
+}
+
+cmd_watchdog() {
+  [[ -f "$SERVER_FLAG" ]] || return 0
+  reconcile 1
+  [[ -f "$SERVER_FLAG" ]] || return 0
+
+  local state_file="${RUNTIME_DIR}/rig-wifi-state"
+  local now gw iface
+  now="$(date +%s)"
+  gw="$(default_gateway)"
+
+  local RESETS=0 DOWN_SINCE=0 NEXT_TRY=0 LAST_STATUS="ok"
+  if [[ -f "$state_file" ]]; then
+    # shellcheck disable=SC1090
+    source "$state_file" 2>/dev/null || true
+  fi
+
+  save_net_state() {
+    local tmp="${state_file}.tmp.$$"
+    printf 'RESETS=%q\nDOWN_SINCE=%q\nNEXT_TRY=%q\nLAST_STATUS=%q\n' \
+      "$RESETS" "$DOWN_SINCE" "$NEXT_TRY" "$LAST_STATUS" > "$tmp"
+    mv -f "$tmp" "$state_file"
+  }
+
+  # 1. Check local gateway first (distinguishes dead Wi-Fi/router from ISP outage)
+  if [[ -n "$gw" ]] && ping_host "$gw"; then
+    if ! ping_host 1.1.1.1; then
+      if [[ "$LAST_STATUS" != "isp_down" ]]; then
+        echo "[watchdog] LAN OK (gw=${gw}), upstream ISP unreachable — not toggling Wi-Fi"
+      fi
+      LAST_STATUS="isp_down"
+      [[ "$DOWN_SINCE" -eq 0 ]] && DOWN_SINCE="$now"
+      save_net_state
+      return 0
     fi
-  elif command -v nmcli >/dev/null 2>&1; then
-    local fails=0
-    [[ -r "$wifi_fail_file" ]] && fails="$(cat "$wifi_fail_file" 2>/dev/null || echo 0)"
-    [[ "$fails" =~ ^[0-9]+$ ]] || fails=0
-    fails=$((fails + 1))
-    if (( fails >= 2 )); then
-      rm -f "$wifi_fail_file"
-      echo "[watchdog] Ping 1.1.1.1 failed (${fails}/2) — toggling Wi-Fi radio off/on"
-      nmcli radio wifi off >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli radio wifi off"
-      sleep 3
-      nmcli radio wifi on >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli radio wifi on"
-    else
-      printf '%s\n' "$fails" > "$wifi_fail_file"
-      echo "[watchdog] Ping 1.1.1.1 failed (${fails}/2) — will reset Wi-Fi on next failure"
+    if ! getent hosts google.com >/dev/null 2>&1; then
+      if [[ "$LAST_STATUS" != "dns_down" ]]; then
+        echo "[watchdog] LAN + 1.1.1.1 OK, DNS lookup failed — not toggling Wi-Fi"
+      fi
+      LAST_STATUS="dns_down"
+      [[ "$DOWN_SINCE" -eq 0 ]] && DOWN_SINCE="$now"
+      save_net_state
+      return 0
+    fi
+
+    # Everything healthy
+    if [[ "$LAST_STATUS" != "ok" || "$RESETS" -gt 0 ]]; then
+      local mins=0
+      [[ "$DOWN_SINCE" -gt 0 ]] && mins=$(( (now - DOWN_SINCE) / 60 ))
+      echo "[watchdog] Network recovered (was ${LAST_STATUS}, ~${mins}m down, ${RESETS} reset(s))"
+      rm -f "$state_file"
+    fi
+    check_services
+    return 0
+  fi
+
+  # 2. Gateway unreachable (driver wedged, Wi-Fi dropped, or router unplugged)
+  if [[ "$NEXT_TRY" -gt "$now" ]]; then
+    return 0
+  fi
+
+  [[ "$DOWN_SINCE" -eq 0 ]] && DOWN_SINCE="$now"
+  LAST_STATUS="lan_down"
+
+  # Confirm it isn't a single dropped packet
+  sleep 5
+  if gateway_ok; then
+    echo "[watchdog] Gateway transient blip cleared after 5s retry"
+    rm -f "$state_file"
+    check_services
+    return 0
+  fi
+
+  if ! command -v nmcli >/dev/null 2>&1; then
+    echo "[watchdog] Gateway unreachable and nmcli not found"
+    NEXT_TRY=$((now + 600))
+    save_net_state
+    return 0
+  fi
+
+  iface="$(wifi_iface)"
+
+  # Step 1: Soft disconnect/reconnect
+  if [[ -n "$iface" ]]; then
+    echo "[watchdog] Gateway unreachable — soft reconnect on ${iface}"
+    nmcli device disconnect "$iface" >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli device disconnect ${iface}"
+    sleep 2
+    nmcli device connect "$iface" >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli device connect ${iface}"
+    sleep 10
+    wifi_powersave_off
+    if gateway_ok; then
+      echo "[watchdog] Wi-Fi recovered via soft reconnect on ${iface}"
+      rm -f "$state_file"
+      check_services
+      return 0
     fi
   fi
+
+  # Step 2: Hard radio toggle
+  echo "[watchdog] Soft reconnect failed — toggling Wi-Fi radio off/on"
+  nmcli radio wifi off >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli radio wifi off"
+  sleep 3
+  nmcli radio wifi on >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli radio wifi on"
+  sleep 15
+  wifi_powersave_off
+  if gateway_ok; then
+    echo "[watchdog] Wi-Fi recovered via radio toggle"
+    rm -f "$state_file"
+    check_services
+    return 0
+  fi
+
+  # Still down — back off to avoid thrashing an unplugged router
+  RESETS=$((RESETS + 1))
+  local cooldown=3600
+  if (( RESETS == 1 )); then
+    cooldown=600
+  elif (( RESETS == 2 )); then
+    cooldown=1800
+  fi
+  NEXT_TRY=$((now + cooldown))
+  echo "[watchdog] Wi-Fi still down after reset #${RESETS} — standby for $((cooldown / 60))m"
+  save_net_state
 }
 
 cmd_status() {

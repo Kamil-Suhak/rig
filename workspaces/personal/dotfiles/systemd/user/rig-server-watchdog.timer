@@ -1,9 +1,9 @@
 [Unit]
-Description=Run Rig Server Mode Watchdog every 5 minutes
+Description=Run Rig Server Mode Watchdog every 2 minutes
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=5min
+OnUnitActiveSec=2min
 Unit=rig-server-watchdog.service
 
 [Install]

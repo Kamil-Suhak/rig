@@ -812,6 +812,7 @@ ColumnLayout {
                     sourceSize: Qt.size(320, 180)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
+                    opacity: (isSel || modelData.isCurrent) ? 1.0 : 0.78
                 }
 
                 Rectangle {
@@ -844,6 +845,15 @@ ColumnLayout {
                     }
                 }
 
+                Rectangle {
+                    anchors.fill: parent
+                    z: 2
+                    radius: parent.radius
+                    color: "transparent"
+                    border.width: (isSel || modelData.isCurrent) ? 2 : 1
+                    border.color: isSel ? Theme.cyan : (modelData.isCurrent ? Theme.mint : Theme.borderSubtle)
+                }
+
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
@@ -860,7 +870,7 @@ ColumnLayout {
         }
     }
 
-    // /clipboard Images tab: 3-column tiled thumbnail grid
+    // /clipboard Images tab: 2-column tiled thumbnail grid
     GridView {
         id: cbGrid
         visible: dock.activeMode === "cb" && dock.cbTabIdx === 0 && dock.items.length > 0
@@ -895,6 +905,7 @@ ColumnLayout {
                     sourceSize: Qt.size(800, 480)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
+                    opacity: isSel ? 1.0 : 0.72
                 }
 
                 Rectangle {
@@ -924,6 +935,15 @@ ColumnLayout {
                             color: Theme.textMuted
                         }
                     }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    z: 2
+                    radius: parent.radius
+                    color: "transparent"
+                    border.width: isSel ? 2 : 1
+                    border.color: isSel ? Theme.mint : Theme.borderSubtle
                 }
 
                 MouseArea {

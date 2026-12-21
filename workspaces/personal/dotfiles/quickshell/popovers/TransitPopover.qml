@@ -11,7 +11,7 @@ PopoverWindow {
     panelHeight: Math.min(520, contentCol.implicitHeight + 28)
 
     readonly property string homeDir: Quickshell.env("HOME")
-    readonly property string taktBin: homeDir + "/.local/bin/takt"
+    readonly property string detourBin: homeDir + "/.local/bin/detour"
     readonly property string editorBin: {
         const e = Quickshell.env("EDITOR")
         return (e && e.trim() !== "") ? e.trim() : "helix"
@@ -21,7 +21,7 @@ PopoverWindow {
         ok: true,
         idle: true,
         configured: false,
-        configPath: homeDir + "/.config/takt/config.toml",
+        configPath: homeDir + "/.config/detour/config.toml",
         activePin: "",
         stopName: "",
         pins: [],
@@ -43,7 +43,7 @@ PopoverWindow {
 
     readonly property bool tracking: activePin !== ""
     readonly property bool hasData: Boolean(tracking && widgetData && widgetData.ok && !widgetData.idle)
-    readonly property string configPath: (widgetData && widgetData.configPath) ? widgetData.configPath : (homeDir + "/.config/takt/config.toml")
+    readonly property string configPath: (widgetData && widgetData.configPath) ? widgetData.configPath : (homeDir + "/.config/detour/config.toml")
     readonly property var departuresList: (widgetData && widgetData.departures) ? widgetData.departures : []
     readonly property var pinsList: (widgetData && widgetData.pins) ? widgetData.pins : []
     readonly property var alertsList: (widgetData && widgetData.alerts) ? widgetData.alerts : []
@@ -118,7 +118,7 @@ PopoverWindow {
         }
         loading = true
         fallbackError = ""
-        fetchProc.command = [root.taktBin, "widget", "--presets"]
+        fetchProc.command = [root.detourBin, "widget", "--presets"]
         fetchProc.running = true
     }
 
@@ -133,7 +133,7 @@ PopoverWindow {
         }
         loading = true
         fallbackError = ""
-        fetchProc.command = [root.taktBin, "widget", "--limit", "8", "--stop", root.activePin]
+        fetchProc.command = [root.detourBin, "widget", "--limit", "8", "--stop", root.activePin]
         fetchProc.running = true
     }
 
@@ -450,7 +450,7 @@ PopoverWindow {
                 }
 
                 Text {
-                    text: "Add [[pins]] entries in ~/.config/takt/config.toml to pick routes here."
+                    text: "Add [[pins]] entries in ~/.config/detour/config.toml to pick routes here."
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     color: Theme.textMuted
@@ -579,7 +579,7 @@ PopoverWindow {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.dismissed()
-                        Quickshell.execDetached(["ghostty", "-e", root.taktBin, "sync"])
+                        Quickshell.execDetached(["ghostty", "-e", root.detourBin, "sync"])
                     }
                 }
             }
@@ -834,7 +834,7 @@ PopoverWindow {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         root.dismissed()
-                        Quickshell.execDetached(["ghostty", "-e", root.taktBin, "watch", root.activePin])
+                        Quickshell.execDetached(["ghostty", "-e", root.detourBin, "watch", root.activePin])
                     }
                 }
             }

@@ -541,7 +541,7 @@ Scope {
                     anchors.centerIn: parent
                     spacing: 4
 
-                    // Transit (takt) Live Departure (idle until a route is selected)
+                    // Transit (detour) Live Departure (idle until a route is selected)
                     Rectangle {
                         id: transitBtn
                         readonly property var nextDep: (transitPop.tracking && transitPop.widgetData && transitPop.widgetData.next) ? transitPop.widgetData.next : null

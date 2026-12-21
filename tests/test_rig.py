@@ -387,7 +387,7 @@ class TestRigCli(unittest.TestCase):
             (home_dir / ".config" / "starship.toml").write_text("# old starship\n", encoding="utf-8")
 
             # Status before apply should show Unmanaged/File/Missing
-            res_st1 = run_cli(sandbox_repo / "rig", ["status", "--include", "zsh,starship,git,gemini"], env=env)
+            res_st1 = run_cli(sandbox_repo / "rig", ["status", "--include", "zsh,starship,git,agents"], env=env)
             self.assertEqual(res_st1.returncode, 0, res_st1.stderr)
             self.assertIn("Unmanaged Local File", res_st1.stdout)
 

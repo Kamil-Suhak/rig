@@ -27,7 +27,7 @@ sys.path.insert(0, str(SCRIPT_DIR / "scripts"))
 import local_state  # noqa: E402
 import profile_groups  # noqa: E402
 
-VALID_SUBSYSTEMS = ("zsh", "starship", "git", "gemini", "skills", "dotfiles")
+VALID_SUBSYSTEMS = ("zsh", "starship", "git", "agents", "skills", "dotfiles")
 MAX_BACKUPS = 10
 
 COLORS = {
@@ -632,8 +632,8 @@ class RigApp:
             if hl:
                 rows.append(("Git", ".git-hooks", "Symlink", get_link_status(hl["source"], hl["target"]), str(hl["target"])))
 
-        if self.should_process("gemini"):
-            for f in self.config["subsystems"]["gemini"]["files"]:
+        if self.should_process("agents"):
+            for f in self.config["subsystems"]["agents"]["files"]:
                 lp = self.resolve_dynamic_path(f["localPath"])
                 exp = self.expected_gemini_content(f, workspace)
                 if exp is None:
@@ -727,9 +727,9 @@ class RigApp:
             if hl and self.sync_link(hl["source"], hl["target"], "git/.git-hooks"):
                 applied += 1
 
-        if self.should_process("gemini"):
+        if self.should_process("agents"):
             print(ctext("\n[AI Agent Rules]", "yellow"))
-            for f in self.config["subsystems"]["gemini"]["files"]:
+            for f in self.config["subsystems"]["agents"]["files"]:
                 lp = self.resolve_dynamic_path(f["localPath"])
                 exp = self.expected_gemini_content(f, workspace)
                 if exp is None:
@@ -741,7 +741,7 @@ class RigApp:
                     badge("WHAT-IF", "cyan", f"Would build {f['name']} -> {lp}")
                     continue
                 if lp.is_file() and not self.args.no_backup:
-                    bdest = self.backup_dir / "gemini" / f["name"]
+                    bdest = self.backup_dir / "agents" / f["name"]
                     bdest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(lp, bdest)
                     badge("BACKUP", "darkcyan", f"Backed up -> {bdest.relative_to(SCRIPT_DIR)}")
@@ -848,8 +848,8 @@ class RigApp:
                     print(ctext(f"\n--- Git Hooks ({hs}) ---", "magenta"))
                     print(f"Expected link: {hl['target']} -> {hl['source']}")
 
-        if self.should_process("gemini"):
-            for f in self.config["subsystems"]["gemini"]["files"]:
+        if self.should_process("agents"):
+            for f in self.config["subsystems"]["agents"]["files"]:
                 lp = self.resolve_dynamic_path(f["localPath"])
                 exp = self.expected_gemini_content(f, workspace)
                 if exp is None:
@@ -1853,7 +1853,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("extra_args", nargs="*", help=argparse.SUPPRESS)
     parser.add_argument("--write", action="store_true", help="Write generated inventory into docs/SYSTEM_MAP.md for 'rig map'")
     parser.add_argument("--no-mirror", action="store_true", help="Skip pushing main -> origin/main mirror on 'rig sync'")
-    parser.add_argument("--include", action="append", help="Filter subsystems: zsh, starship, git, gemini, skills, dotfiles")
+    parser.add_argument("--include", action="append", help="Filter subsystems: zsh, starship, git, agents, skills, dotfiles")
     parser.add_argument("--exclude", action="append", help="Exclude specific subsystems")
     parser.add_argument("--pull", action="store_true", help="Run git pull before applying")
     parser.add_argument("--push", action="store_true", help="Commit and push after mutations")

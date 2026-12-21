@@ -28,7 +28,7 @@
       "hooksDir": "configs/git/hooks",
       "hooksTarget": "~/.git-hooks"
     },
-    "gemini": {
+    "agents": {
       "displayName": "AI Agent Rules",
       "files": [
         {

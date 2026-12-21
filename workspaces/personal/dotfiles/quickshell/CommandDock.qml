@@ -219,6 +219,13 @@ Scope {
 
     readonly property string activeMode: parsedQuery.mode
     readonly property string activeFilter: parsedQuery.filter
+    readonly property string commandVerb: {
+        var trimmed = query.trim()
+        if (trimmed.indexOf("/") !== 0) return ""
+        if (activeMode === "idle" || activeMode === "commands" || activeMode === "detect" || activeMode === "calc" || activeMode === "search" || activeMode === "apps" || activeMode === "shell") return ""
+        var sp = trimmed.indexOf(" ")
+        return (sp === -1 ? trimmed : trimmed.slice(0, sp)).toLowerCase()
+    }
     readonly property bool usesListPanel: activeMode !== "vs" && activeMode !== "ask" && activeMode !== "shell" && activeMode !== "math" && activeMode !== "grab" && activeMode !== "detect" && activeMode !== "gg" && activeMode !== "idle"
 
     onActiveModeChanged: {
@@ -1849,9 +1856,25 @@ Scope {
                         Text {
                             id: modeBadgeLbl
                             anchors.centerIn: parent
-                            text: (dockScope.activeMode === "detect" && dockScope.detectedInfo)
-                                ? dockScope.detectedInfo.badge
-                                : "󰘳 cmd"
+                            text: {
+                                if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return dockScope.detectedInfo.badge
+                                if (dockScope.activeMode === "grab") return "󰩭 grab"
+                                if (dockScope.activeMode === "vs") return "󰨞 vs"
+                                if (dockScope.activeMode === "cb") return "󰅌 clipboard"
+                                if (dockScope.activeMode === "agy") return "󰚩 agy"
+                                if (dockScope.activeMode === "ask") return "󰭹 ask"
+                                if (dockScope.activeMode === "math") return "󰃬 math"
+                                if (dockScope.activeMode === "brief") return "󰖟 brief"
+                                if (dockScope.activeMode === "gg") return "󰊭 gg"
+                                if (dockScope.activeMode === "win") return "󰖲 win"
+                                if (dockScope.activeMode === "shell") return "󰆍 sh"
+                                if (dockScope.activeMode === "ws") return "󰉋 ws"
+                                if (dockScope.activeMode === "note") return "󰠮 note"
+                                if (dockScope.activeMode === "theme") return "󰏘 theme"
+                                if (dockScope.activeMode === "apps") return "# app"
+                                if (dockScope.activeMode === "calc") return "= math"
+                                return "󰘳 cmd"
+                            }
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: true
@@ -1867,9 +1890,14 @@ Scope {
                         font.family: Theme.fontFamily
                         font.pixelSize: 14
                         color: Theme.textPrimary
-                        text: dockScope.query
-                        onTextChanged: {
-                            dockScope.query = text
+                        text: dockScope.commandVerb !== "" ? dockScope.activeFilter : dockScope.query
+                        onTextEdited: {
+                            var verb = dockScope.commandVerb
+                            if (verb !== "") {
+                                dockScope.query = text !== "" ? (verb + " " + text) : verb
+                            } else {
+                                dockScope.query = text
+                            }
                             dockScope.selectedIndex = 0
                         }
 
@@ -1881,17 +1909,19 @@ Scope {
                                 dockScope.activateItem("select")
                             }
                         }
-                        Keys.onUpPressed: {
+                        Keys.onUpPressed: (ev) => {
                             var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
                             var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
                             var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : (isCbGrid ? 2 : (isWpGrid ? 3 : 1))
                             dockScope.selectedIndex = Math.max(0, dockScope.selectedIndex - step)
+                            ev.accepted = true
                         }
-                        Keys.onDownPressed: {
+                        Keys.onDownPressed: (ev) => {
                             var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
                             var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
                             var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : (isCbGrid ? 2 : (isWpGrid ? 3 : 1))
                             dockScope.selectedIndex = Math.min(Math.max(0, dockScope.items.length - 1), dockScope.selectedIndex + step)
+                            ev.accepted = true
                         }
                         Keys.onLeftPressed: (ev) => {
                             var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
@@ -1954,14 +1984,29 @@ Scope {
                             }
                         }
                         Keys.onPressed: (ev) => {
+                            if (ev.key === Qt.Key_Backspace && dockScope.commandVerb !== "" && dockInput.text === "") {
+                                dockScope.query = ""
+                                dockScope.selectedIndex = 0
+                                ev.accepted = true
+                                return
+                            }
                             if (dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
                                 && dockScope.activeFilter === ""
-                                && ev.key === Qt.Key_C
-                                && (ev.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) === 0
-                                && dockScope.items.length > 0) {
-                                dockScope.activateItem((ev.modifiers & Qt.ShiftModifier) ? "copy_path" : "select")
-                                ev.accepted = true
-                            } else if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_Z && dockScope.activeMode === "math") {
+                                && (ev.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) === 0) {
+                                if (ev.key === Qt.Key_C && dockScope.items.length > 0) {
+                                    dockScope.activateItem((ev.modifiers & Qt.ShiftModifier) ? "copy_path" : "select")
+                                    ev.accepted = true
+                                    return
+                                }
+                                if (ev.text && ev.text.length === 1 && ev.key !== Qt.Key_Return && ev.key !== Qt.Key_Enter && ev.key !== Qt.Key_Escape && ev.key !== Qt.Key_Tab && ev.key !== Qt.Key_Backtab) {
+                                    dockScope.query = ev.text
+                                    dockScope.selectedIndex = 0
+                                    dockInput.cursorPosition = dockInput.text.length
+                                    ev.accepted = true
+                                    return
+                                }
+                            }
+                            if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_Z && dockScope.activeMode === "math") {
                                 dockScope.mathUndo()
                                 ev.accepted = true
                             } else if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_L && dockScope.activeMode === "math") {

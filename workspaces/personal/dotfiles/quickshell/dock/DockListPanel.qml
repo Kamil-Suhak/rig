@@ -849,7 +849,7 @@ ColumnLayout {
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: dock.selectedIndex = index
+                    onPositionChanged: dock.selectedIndex = index
                     onClicked: (mouse) => {
                         dock.selectedIndex = index
                         if (mouse.button === Qt.RightButton) dock.runWpAction("fav", modelData.wpPath)
@@ -931,7 +931,7 @@ ColumnLayout {
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: dock.selectedIndex = index
+                    onPositionChanged: dock.selectedIndex = index
                     onClicked: (mouse) => {
                         dock.selectedIndex = index
                         dock.activateItem(mouse.button === Qt.RightButton ? "copy_path" : "select")

@@ -536,7 +536,7 @@ def _rgba_css(hex_color: str, alpha: float) -> str:
     return f"rgba({r}, {g}, {b}, {alpha:g})"
 
 
-def render_host_cockpit_css(c: dict[str, str], h: dict[str, int | float | str]) -> str:
+def render_hangar_css(c: dict[str, str], h: dict[str, int | float | str]) -> str:
     rounding = int(h["rounding"])
     radius_sm = max(2, min(8, round(rounding * 0.5)))
     radius_md = max(2, min(14, round(rounding * 0.75)))
@@ -601,7 +601,7 @@ def build_all(check: bool = False, reload_wm: bool = False) -> int:
         (RIG_ROOT / "workspaces/personal/dotfiles/zathura/zathurarc", render_zathura(c)),
         (RIG_ROOT / "workspaces/personal/dotfiles/hypr/hyprland.lua", render_hyprland_lua(c, h)),
         (RIG_ROOT / "workspaces/personal/dotfiles/hypr/scripts/powermenu.sh", render_powermenu(c)),
-        (RIG_ROOT / "workspaces/personal/dotfiles/host-cockpit/theme.css", render_host_cockpit_css(c, h)),
+        (RIG_ROOT / "workspaces/personal/dotfiles/hangar/theme.css", render_hangar_css(c, h)),
     ]
 
     drifted: list[Path] = []

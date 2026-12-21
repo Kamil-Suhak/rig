@@ -6,9 +6,9 @@ STATE_FILE="${RUNTIME_DIR}/power-state"
 LOCK_FILE="${RUNTIME_DIR}/power-mode.lock"
 SERVER_FLAG="${RUNTIME_DIR}/server-mode"
 INHIBIT_UNIT="rig-server-inhibit.service"
-COCKPIT_UNIT="rig-host-cockpit.service"
-COCKPIT_DIR="/home/kamils/code/projects/host-cockpit"
-COCKPIT_ENTRY="${COCKPIT_DIR}/dist/server.mjs"
+HANGAR_UNIT="rig-hangar.service"
+HANGAR_DIR="/home/kamils/code/projects/hangar"
+HANGAR_ENTRY="${HANGAR_DIR}/dist/server.mjs"
 
 is_on_ac() {
   local f
@@ -56,27 +56,27 @@ stop_inhibit() {
   systemctl --user reset-failed "$INHIBIT_UNIT" >/dev/null 2>&1 || true
 }
 
-start_cockpit() {
-  [[ -f "$COCKPIT_ENTRY" ]] || return 0
-  if systemctl --user is-active --quiet "$COCKPIT_UNIT" 2>/dev/null; then
+start_hangar() {
+  [[ -f "$HANGAR_ENTRY" ]] || return 0
+  if systemctl --user is-active --quiet "$HANGAR_UNIT" 2>/dev/null; then
     return 0
   fi
-  systemctl --user reset-failed "$COCKPIT_UNIT" >/dev/null 2>&1 || true
-  systemd-run --user --unit="$COCKPIT_UNIT" \
-    --description="Rig Host Cockpit" \
-    --property="WorkingDirectory=${COCKPIT_DIR}" \
+  systemctl --user reset-failed "$HANGAR_UNIT" >/dev/null 2>&1 || true
+  systemd-run --user --unit="$HANGAR_UNIT" \
+    --description="Rig Hangar" \
+    --property="WorkingDirectory=${HANGAR_DIR}" \
     --property=Restart=always \
     --property=RestartSec=5 \
     --property=StartLimitIntervalSec=300 \
     --property=StartLimitBurst=10 \
     --property=Environment=HOST=0.0.0.0 \
     --property=Environment=PORT=7070 \
-    node "$COCKPIT_ENTRY" >/dev/null 2>&1 || true
+    node "$HANGAR_ENTRY" >/dev/null 2>&1 || true
 }
 
-stop_cockpit() {
-  systemctl --user stop "$COCKPIT_UNIT" >/dev/null 2>&1 || true
-  systemctl --user reset-failed "$COCKPIT_UNIT" >/dev/null 2>&1 || true
+stop_hangar() {
+  systemctl --user stop "$HANGAR_UNIT" >/dev/null 2>&1 || true
+  systemctl --user reset-failed "$HANGAR_UNIT" >/dev/null 2>&1 || true
 }
 
 read_state() {
@@ -107,7 +107,7 @@ reconcile_unlocked() {
     write_state "auto" "low"
     rm -f "$SERVER_FLAG"
     stop_inhibit
-    stop_cockpit
+    stop_hangar
     powerprofilesctl set power-saver >/dev/null 2>&1 || true
     notify-send -u critical "Server Mode" "Battery at ${cap}% — dropping server mode and suspending." 2>/dev/null || true
     systemctl suspend >/dev/null 2>&1 || true
@@ -118,7 +118,7 @@ reconcile_unlocked() {
     auto)
       rm -f "$SERVER_FLAG"
       stop_inhibit
-      stop_cockpit
+      stop_hangar
       if is_on_ac; then
         powerprofilesctl set balanced >/dev/null 2>&1 || true
       else
@@ -128,7 +128,7 @@ reconcile_unlocked() {
     manual)
       rm -f "$SERVER_FLAG"
       stop_inhibit
-      stop_cockpit
+      stop_hangar
       if [[ "$MANUAL_TARGET" == "high" ]]; then
         powerprofilesctl set performance >/dev/null 2>&1 || powerprofilesctl set balanced >/dev/null 2>&1 || true
       else
@@ -140,7 +140,7 @@ reconcile_unlocked() {
       powerprofilesctl set power-saver >/dev/null 2>&1 || true
       start_inhibit
       wifi_powersave_off
-      start_cockpit
+      start_hangar
       ;;
   esac
 }
@@ -178,9 +178,9 @@ cmd_watchdog() {
   [[ -f "$SERVER_FLAG" ]] || return 0
   reconcile
   [[ -f "$SERVER_FLAG" ]] || return 0
-  if systemctl --user is-active --quiet "$COCKPIT_UNIT" 2>/dev/null; then
+  if systemctl --user is-active --quiet "$HANGAR_UNIT" 2>/dev/null; then
     if ! curl -sf --max-time 3 http://127.0.0.1:7070/api/health >/dev/null 2>&1; then
-      systemctl --user restart "$COCKPIT_UNIT" >/dev/null 2>&1 || true
+      systemctl --user restart "$HANGAR_UNIT" >/dev/null 2>&1 || true
     fi
   fi
   if ! systemctl --user is-active --quiet antigravity-cli-daemon.service 2>/dev/null; then

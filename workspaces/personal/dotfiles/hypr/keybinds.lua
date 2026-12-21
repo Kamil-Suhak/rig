@@ -42,7 +42,7 @@ hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("~/.config/hypr/scripts/powermen
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("~/.config/hypr/scripts/screenshot.sh")) -- Area screenshot (save + copy path & image)
 hl.bind(mainMod .. " + CTRL + SHIFT + S", hl.dsp.exec_cmd("mkdir -p ~/Pictures/Screenshots && grim -g \"$(slurp)\" - | satty -f - --output-filename ~/Pictures/Screenshots/screenshot-$(date +%Y%m%d-%H%M%S).png")) -- Area screenshot + annotate in Satty
 hl.window_rule({ name = "float-satty", float = true, match = { class = "^(com\\.gabm\\.satty)$" } })
-hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("qs ipc call dock openCmd '/cb'")) -- Clipboard history in CommandDock (Quickshell)
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("qs ipc call dock openCmd '/clipboard'")) -- Clipboard history in CommandDock (Quickshell)
 hl.window_rule({ name = "float-pavucontrol", float = true, size = "780 520", center = true, match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol)$" } })
 hl.window_rule({ name = "float-audio-tui", float = true, size = "780 500", center = true, match = { class = "^(com\\.audio\\.tui)$" } })
 

@@ -590,7 +590,7 @@ def render_hangar_css(c: dict[str, str], h: dict[str, int | float | str]) -> str
 
 
 def render_ghostty_theme(c: dict[str, str]) -> str:
-    soft_fg = blend(c["fg"], c["fg_dim"], 0.42)
+    soft_fg = blend(c["fg"], c["fg_dim"], 0.62)
     bright_red = blend(c["coral"], soft_fg, 0.16)
     bright_green = blend(c["mint"], soft_fg, 0.16)
     bright_yellow = blend(c["amber"], soft_fg, 0.16)

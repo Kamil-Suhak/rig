@@ -14,16 +14,16 @@ $cmd_duration\
 [](fg:prev_bg) $character"""
 
 [palettes.aurora_slate]
-bg_deep = "#141110"
-bg_slate = "#231c19"
-bg_elevated = "#302622"
-fg_primary = "#ebe2dc"
-fg_muted = "#87766c"
-cyan = "#f59e6b"
-mint = "#e5c07b"
-violet = "#d48ec2"
-amber = "#ffcb77"
-coral = "#f7768e"
+bg_deep = "#12101d"
+bg_slate = "#1f1b33"
+bg_elevated = "#2b2545"
+fg_primary = "#e2ddf2"
+fg_muted = "#7d729c"
+cyan = "#a78bfa"
+mint = "#7ce8d0"
+violet = "#d2a8ff"
+amber = "#f2c98a"
+coral = "#ff6ea9"
 
 [username]
 show_always = false

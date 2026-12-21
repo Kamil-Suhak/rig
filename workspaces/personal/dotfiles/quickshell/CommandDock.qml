@@ -56,6 +56,7 @@ Scope {
     property var themePresets: []
     property var themeCycle: ({ enabled: false, intervalSec: 3600, lastCycled: 0 })
     property int themeTabIdx: 0 // 0 = themes, 1 = wallpapers
+    property int cbTabIdx: 0 // 0 = images, 1 = text
     property var briefEntries: []
     property bool briefLoading: false
 
@@ -144,7 +145,7 @@ Scope {
     readonly property var slashCommands: [
         { cmd: "/grab",     desc: "Region capture -> OCR / Ask / Colors", glyph: "󰩭", accent: Theme.cyan,   needsArg: false, instant: false },
         { cmd: "/vs",       desc: "VS Code profile tiles",               glyph: "󰨞", accent: Theme.cyan,   needsArg: false, instant: false },
-        { cmd: "/cb",       desc: "Clipboard history",                   glyph: "󰅌", accent: Theme.mint,   needsArg: false, instant: false },
+        { cmd: "/clipboard", desc: "Clipboard history (images / text)",   glyph: "󰅌", accent: Theme.mint,   needsArg: false, instant: false },
         { cmd: "/agy",      desc: "Antigravity / ask sessions",          glyph: "󰚩", accent: Theme.violet, needsArg: false, instant: false },
         { cmd: "/ask",      desc: "Ask Gemini AI inline",                glyph: "󰭹", accent: Theme.cyan,   needsArg: true,  instant: false },
         { cmd: "/win",      desc: "Switch or close open windows",        glyph: "󰖲", accent: Theme.amber,  needsArg: false, instant: false },
@@ -198,7 +199,7 @@ Scope {
             var arg = sp === -1 ? "" : trimmed.slice(sp + 1).trim()
             if (verb === "/grab" || verb === "/ocr") return { mode: "grab", filter: arg }
             if (verb === "/vs" || verb === "/code") return { mode: "vs", filter: arg.toLowerCase() }
-            if (verb === "/cb" || verb === "/clip") return { mode: "cb", filter: arg.toLowerCase() }
+            if (verb === "/clipboard" || verb === "/cb" || verb === "/clip") return { mode: "cb", filter: arg.toLowerCase() }
             if (verb === "/agy") return { mode: "agy", filter: arg.toLowerCase() }
             if (verb === "/ask") return { mode: "ask", filter: arg }
             if (verb === "/win" || verb === "/w") return { mode: "win", filter: arg.toLowerCase() }
@@ -845,19 +846,66 @@ Scope {
         }
 
         if (activeMode === "cb") {
-            for (i = 0; i < cbEntries.length; i++) {
-                var ce = cbEntries[i]
-                var val = String(ce.value || "")
-                if (!fl || val.toLowerCase().indexOf(fl) !== -1) {
+            var isScreenshotPath = function(txt) {
+                return /\/Pictures\/Screenshots\/screenshot-[0-9]+-[0-9]+\.png$/.test(txt.trim())
+            }
+            if (cbTabIdx === 0) {
+                // Build image entries paired with nearest matching screenshot path
+                var shotPaths = []
+                for (i = 0; i < cbEntries.length; i++) {
+                    var se = cbEntries[i]
+                    var sfp = String(se.filePath || "")
+                    var sval = String(se.value || "").trim()
+                    if ((sfp === "" || sfp === "null") && isScreenshotPath(sval)) {
+                        shotPaths.push({ path: sval, recorded: String(se.recorded || ""), ts: Date.parse(String(se.recorded || "")) || 0 })
+                    }
+                }
+                for (i = 0; i < cbEntries.length; i++) {
+                    var ce = cbEntries[i]
                     var fp = String(ce.filePath || "")
-                    var isImg = fp !== "" && fp !== "null"
+                    if (fp === "" || fp === "null") continue
+                    var val = String(ce.value || "")
+                    var rec = String(ce.recorded || "")
+                    var imgTs = Date.parse(rec) || 0
+                    var copyPath = fp
+                    var bestDelta = 15000
+                    for (var j = 0; j < shotPaths.length; j++) {
+                        var sp = shotPaths[j]
+                        var delta = Math.abs(imgTs - sp.ts)
+                        if (imgTs > 0 && sp.ts > 0 && delta <= bestDelta) {
+                            bestDelta = delta
+                            copyPath = sp.path
+                        }
+                    }
+                    var labelName = copyPath.split("/").pop() || val
+                    if (!fl || labelName.toLowerCase().indexOf(fl) !== -1 || copyPath.toLowerCase().indexOf(fl) !== -1) {
+                        out.push({
+                            label: labelName,
+                            sublabel: rec.slice(11, 16),
+                            thumb: "file://" + fp,
+                            copyPath: copyPath,
+                            accent: Theme.mint,
+                            rawItem: ce
+                        })
+                    }
+                }
+                return out
+            }
+            // Text tab: hide redundant screenshot paths
+            for (i = 0; i < cbEntries.length; i++) {
+                var te = cbEntries[i]
+                var tfp = String(te.filePath || "")
+                if (tfp !== "" && tfp !== "null") continue
+                var tval = String(te.value || "")
+                if (isScreenshotPath(tval)) continue
+                if (!fl || tval.toLowerCase().indexOf(fl) !== -1) {
                     out.push({
-                        label: isImg ? ("[Image] " + val) : val.replace(/\s+/g, " ").trim(),
-                        sublabel: String(ce.recorded || "").slice(11, 16),
-                        thumb: isImg ? ("file://" + fp) : "",
-                        glyph: isImg ? "" : "󰅌",
+                        label: tval.replace(/\s+/g, " ").trim(),
+                        sublabel: String(te.recorded || "").slice(11, 16),
+                        thumb: "",
+                        glyph: "󰅌",
                         accent: Theme.mint,
-                        rawItem: ce
+                        rawItem: te
                     })
                 }
             }
@@ -1230,9 +1278,16 @@ Scope {
             }
             return Math.min(380, 62 + Math.max(1, items.length) * 56)
         }
+        if (activeMode === "cb") {
+            if (cbTabIdx === 0) {
+                var cbRows = Math.ceil(Math.max(1, items.length) / 3)
+                return Math.min(460, 56 + cbRows * 124)
+            }
+            return Math.min(380, 56 + Math.max(1, items.length) * 38)
+        }
         if (items.length === 0) return 58
         var headerH = (activeMode === "agy" ? 68 : ((activeMode === "brief" || activeMode === "note") ? 36 : 0)) + 18
-        var rowH = activeMode === "cb" ? 46 : 38
+        var rowH = 38
         return Math.min(380, headerH + items.length * rowH)
     }
 
@@ -1474,7 +1529,11 @@ Scope {
         if (activeMode === "cb" && it.rawItem) {
             var fp = String(it.rawItem.filePath || "")
             if (fp !== "" && fp !== "null") {
-                spawnCmd(["/bin/sh", "-c", "wl-copy < " + JSON.stringify(fp)])
+                if (actionName === "copy_path") {
+                    spawnCmd(["wl-copy", String(it.copyPath || fp)])
+                } else {
+                    spawnCmd(["/bin/sh", "-c", "wl-copy < " + JSON.stringify(fp)])
+                }
             } else {
                 spawnCmd(["wl-copy", String(it.rawItem.value || "")])
             }
@@ -1798,7 +1857,7 @@ Scope {
                                 if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return dockScope.detectedInfo.badge
                                 if (dockScope.activeMode === "grab") return "󰩭 grab"
                                 if (dockScope.activeMode === "vs") return "󰨞 vs"
-                                if (dockScope.activeMode === "cb") return "󰅌 cb"
+                                if (dockScope.activeMode === "cb") return "󰅌 clipboard"
                                 if (dockScope.activeMode === "agy") return "󰚩 agy"
                                 if (dockScope.activeMode === "ask") return "󰭹 ask"
                                 if (dockScope.activeMode === "math") return "󰃬 math"
@@ -1841,21 +1900,32 @@ Scope {
                             }
                         }
                         Keys.onUpPressed: {
-                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : 1
+                            var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
+                            var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
+                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : ((isCbGrid || isWpGrid) ? 3 : 1)
                             dockScope.selectedIndex = Math.max(0, dockScope.selectedIndex - step)
                         }
                         Keys.onDownPressed: {
-                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : 1
+                            var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
+                            var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
+                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : ((isCbGrid || isWpGrid) ? 3 : 1)
                             dockScope.selectedIndex = Math.min(Math.max(0, dockScope.items.length - 1), dockScope.selectedIndex + step)
                         }
                         Keys.onLeftPressed: (ev) => {
-                            if (dockScope.activeMode === "vs" && dockInput.cursorPosition === 0) {
+                            var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
+                            var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
+                            if ((dockScope.activeMode === "vs" || isCbGrid || isWpGrid) && dockInput.cursorPosition === dockInput.text.length && dockScope.activeFilter === "") {
+                                dockScope.selectedIndex = Math.max(0, dockScope.selectedIndex - 1)
+                                ev.accepted = true
+                            } else if (dockScope.activeMode === "vs" && dockInput.cursorPosition === 0) {
                                 dockScope.selectedIndex = Math.max(0, dockScope.selectedIndex - 1)
                                 ev.accepted = true
                             }
                         }
                         Keys.onRightPressed: (ev) => {
-                            if (dockScope.activeMode === "vs" && dockInput.cursorPosition === dockInput.text.length) {
+                            var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
+                            var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
+                            if ((dockScope.activeMode === "vs" || isCbGrid || isWpGrid) && dockInput.cursorPosition === dockInput.text.length) {
                                 dockScope.selectedIndex = Math.min(Math.max(0, dockScope.items.length - 1), dockScope.selectedIndex + 1)
                                 ev.accepted = true
                             }
@@ -1865,10 +1935,11 @@ Scope {
                                 dockScope.query = "/vs"
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "vs" && dockScope.activeFilter === "") {
-                                dockScope.query = "/cb"
+                                dockScope.query = "/clipboard"
                                 ev.accepted = true
-                            } else if (dockScope.activeMode === "cb" && dockScope.activeFilter === "") {
-                                dockScope.query = "/agy"
+                            } else if (dockScope.activeMode === "cb") {
+                                dockScope.cbTabIdx = (dockScope.cbTabIdx + 1) % 2
+                                dockScope.selectedIndex = 0
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "gg") {
                                 dockScope.ggEmailBody = ""
@@ -1898,7 +1969,14 @@ Scope {
                             }
                         }
                         Keys.onPressed: (ev) => {
-                            if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_Z && dockScope.activeMode === "math") {
+                            if (dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
+                                && dockScope.activeFilter === ""
+                                && ev.key === Qt.Key_C
+                                && (ev.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) === 0
+                                && dockScope.items.length > 0) {
+                                dockScope.activateItem((ev.modifiers & Qt.ShiftModifier) ? "copy_path" : "select")
+                                ev.accepted = true
+                            } else if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_Z && dockScope.activeMode === "math") {
                                 dockScope.mathUndo()
                                 ev.accepted = true
                             } else if ((ev.modifiers & Qt.ControlModifier) && ev.key === Qt.Key_L && dockScope.activeMode === "math") {

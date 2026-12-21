@@ -82,6 +82,60 @@ ColumnLayout {
         }
     }
 
+    // /clipboard tabs header (Images | Text)
+    RowLayout {
+        visible: dock.activeMode === "cb"
+        Layout.fillWidth: true
+        spacing: 6
+
+        Repeater {
+            model: [{ idx: 0, label: "Images" }, { idx: 1, label: "Text" }]
+            delegate: Rectangle {
+                required property var modelData
+                readonly property bool active: dock.cbTabIdx === modelData.idx
+                implicitWidth: cbTabLbl.implicitWidth + 16
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: active ? Theme.mint : Theme.bgElevated
+
+                Text {
+                    id: cbTabLbl
+                    anchors.centerIn: parent
+                    text: modelData.label
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.bold: active
+                    color: active ? Theme.bgDeep : Theme.textMuted
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        dock.cbTabIdx = modelData.idx
+                        dock.selectedIndex = 0
+                    }
+                }
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        Text {
+            visible: dock.cbTabIdx === 0
+            text: "c image · C path · Tab switch"
+            font.family: Theme.fontFamily
+            font.pixelSize: 10
+            color: Theme.textMuted
+        }
+        Text {
+            visible: dock.cbTabIdx === 1
+            text: "Enter copy · Tab switch"
+            font.family: Theme.fontFamily
+            font.pixelSize: 10
+            color: Theme.textMuted
+        }
+    }
+
     // agy | ask tabs header
     RowLayout {
         visible: dock.activeMode === "agy"
@@ -806,9 +860,90 @@ ColumnLayout {
         }
     }
 
+    // /clipboard Images tab: 3-column tiled thumbnail grid
+    GridView {
+        id: cbGrid
+        visible: dock.activeMode === "cb" && dock.cbTabIdx === 0 && dock.items.length > 0
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        cellWidth: Math.floor(width / 3)
+        cellHeight: 120
+        model: dock.activeMode === "cb" && dock.cbTabIdx === 0 ? dock.items : []
+        currentIndex: dock.selectedIndex
+        onCurrentIndexChanged: positionViewAtIndex(currentIndex, GridView.Contain)
+
+        delegate: Item {
+            required property var modelData
+            required property int index
+            width: cbGrid.cellWidth
+            height: cbGrid.cellHeight
+            readonly property bool isSel: index === dock.selectedIndex
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 4
+                radius: Theme.radiusPill
+                clip: true
+                color: Theme.bgElevated
+                border.width: isSel ? 2 : 1
+                border.color: isSel ? Theme.mint : Theme.borderSubtle
+
+                Image {
+                    anchors.fill: parent
+                    source: modelData.thumb || ""
+                    sourceSize: Qt.size(400, 240)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 22
+                    color: Theme.bgGlass
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        spacing: 4
+                        Text {
+                            text: modelData.label || ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            color: Theme.textPrimary
+                            elide: Text.ElideMiddle
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: modelData.sublabel || ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            color: Theme.textMuted
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: dock.selectedIndex = index
+                    onClicked: (mouse) => {
+                        dock.selectedIndex = index
+                        dock.activateItem(mouse.button === Qt.RightButton ? "copy_path" : "select")
+                    }
+                }
+            }
+        }
+    }
+
     ListView {
         id: dockList
-        visible: dock.activeMode !== "theme" && dock.items.length > 0
+        visible: dock.activeMode !== "theme" && !(dock.activeMode === "cb" && dock.cbTabIdx === 0) && dock.items.length > 0
         Layout.fillWidth: true
         Layout.maximumWidth: parent.width
         Layout.fillHeight: true

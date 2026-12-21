@@ -425,7 +425,7 @@ Scope {
         var id = String(app.id || "").toLowerCase()
         var name = String(app.name || "").toLowerCase()
         if (hiddenIds[id] || hiddenIds[id + ".desktop"]) return true
-        var blocked = ["btop", "micro", "firewall-config", "avahi-discover", "bssh", "bvnc", "cmake-gui", "nm-connection-editor", "vim"]
+        var blocked = ["btop", "firewall-config", "avahi-discover", "bssh", "bvnc", "cmake-gui", "nm-connection-editor", "vim"]
         for (var i = 0; i < blocked.length; i++) {
             var b = blocked[i]
             if (id === b || id === (b + ".desktop") || name === b) return true

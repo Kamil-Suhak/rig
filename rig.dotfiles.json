@@ -3,6 +3,11 @@
   "version": "5.0",
   "workspacesDir": "workspaces",
   "defaultWorkspace": "personal",
+  "sparsePaths": {
+    "personal": [],
+    "rbc": ["configs", "scripts", "tests", "tools", "workspaces/rbc"],
+    "work": ["configs", "scripts", "tests", "tools", "workspaces/work"]
+  },
   "subsystems": {
     "zsh": {
       "displayName": "Zsh Profile",
@@ -98,11 +103,6 @@
           "name": "helix",
           "repoSubpath": "helix",
           "localTarget": "~/.config/helix"
-        },
-        {
-          "name": "micro",
-          "repoSubpath": "micro",
-          "localTarget": "~/.config/micro"
         },
         {
           "name": "ghostty",

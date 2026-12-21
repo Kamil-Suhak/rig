@@ -21,7 +21,8 @@ Generated targets (all in sync from one file):
   ├── workspaces/personal/dotfiles/yazi/theme.toml
   ├── workspaces/personal/dotfiles/zathura/zathurarc
   ├── workspaces/personal/dotfiles/hypr/hyprland.lua                   (active_border gradient only)
-  └── workspaces/personal/dotfiles/hypr/scripts/powermenu.sh           (item accent hexes only)
+  ├── workspaces/personal/dotfiles/hypr/scripts/powermenu.sh           (item accent hexes only)
+  └── workspaces/personal/dotfiles/host-cockpit/theme.css              (CSS custom properties override)
 ```
 
 `rig apply` (when `dotfiles` is included) runs `build_theme.py --reload` automatically (and `--check` under `--what-if`).

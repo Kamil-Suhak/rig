@@ -509,8 +509,10 @@ class RigApp:
                     expanded = json.dumps(parsed, indent=2)
             return expanded
 
+        if workspace in file_entry.get("excludeWorkspaces", []):
+            return None
         parts: list[str] = []
-        if file_entry["name"] == "AGENTS.md":
+        if file_entry["name"] in ("AGENTS.md", "copilot-instructions.md"):
             parts.append(
                 f"<!-- Managed by rig (shared + {' + '.join(chain)}). Edit repo files, not this output. -->"
             )

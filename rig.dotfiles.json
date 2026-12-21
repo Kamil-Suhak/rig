@@ -36,6 +36,14 @@
           "repoPath": "configs/gemini/AGENTS.md",
           "workspacePath": "workspaces/{workspace}/gemini/AGENTS.md",
           "localPath": "~/.gemini/AGENTS.md",
+          "mode": "concat",
+          "excludeWorkspaces": ["rbc"]
+        },
+        {
+          "name": "copilot-instructions.md",
+          "repoPath": "configs/gemini/AGENTS.md",
+          "workspacePath": "workspaces/{workspace}/gemini/AGENTS.md",
+          "localPath": "~/.copilot/copilot-instructions.md",
           "mode": "concat"
         },
         {

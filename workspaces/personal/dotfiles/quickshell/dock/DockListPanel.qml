@@ -229,102 +229,224 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
     }
 
-    // /theme header controls (cycle toggle + next + wallpaper next + GUI wheel)
-    RowLayout {
+    // /theme header controls (tab switcher + theme actions or wallpaper folders)
+    ColumnLayout {
         visible: dock.activeMode === "theme"
         Layout.fillWidth: true
         spacing: 6
 
-        Rectangle {
-            readonly property bool on: !!(dock.themeCycle && dock.themeCycle.enabled)
-            readonly property int mins: dock.themeCycle && dock.themeCycle.intervalSec ? Math.round(dock.themeCycle.intervalSec / 60) : 60
-            implicitWidth: cycleLbl.implicitWidth + 14
-            implicitHeight: 24
-            radius: Theme.radiusPill
-            color: on ? Theme.mint : (cycleMouse.containsMouse ? Theme.bgHover : Theme.bgElevated)
-            Text {
-                id: cycleLbl
-                anchors.centerIn: parent
-                text: parent.on ? ("󰑐 Cycle " + parent.mins + "m") : "󰑐 Cycle Off"
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                font.bold: parent.on
-                color: parent.on ? Theme.bgDeep : Theme.textMuted
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            // Segmented tabs: Themes | Wallpapers (Tab key toggles)
+            Repeater {
+                model: [{ idx: 0, label: "󰏘 Themes" }, { idx: 1, label: "󰸉 Wallpapers" }]
+                delegate: Rectangle {
+                    required property var modelData
+                    readonly property bool active: dock.themeTabIdx === modelData.idx
+                    implicitWidth: tTabLbl.implicitWidth + 14
+                    implicitHeight: 24
+                    radius: Theme.radiusPill
+                    color: active ? Theme.violet : (tTabMouse.containsMouse ? Theme.bgHover : Theme.bgElevated)
+                    Text {
+                        id: tTabLbl
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        font.bold: active
+                        color: active ? Theme.bgDeep : Theme.textMuted
+                    }
+                    MouseArea {
+                        id: tTabMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            dock.themeTabIdx = modelData.idx
+                            dock.selectedIndex = 0
+                        }
+                    }
+                }
             }
-            MouseArea {
-                id: cycleMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: dock.runThemeAction("toggleCycle", "")
+
+            Item { Layout.fillWidth: true }
+
+            // Theme-tab actions
+            Rectangle {
+                visible: dock.themeTabIdx === 0
+                readonly property bool on: !!(dock.themeCycle && dock.themeCycle.enabled)
+                readonly property int mins: dock.themeCycle && dock.themeCycle.intervalSec ? Math.round(dock.themeCycle.intervalSec / 60) : 60
+                implicitWidth: cycleLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: on ? Theme.mint : (cycleMouse.containsMouse ? Theme.bgHover : Theme.bgElevated)
+                Text {
+                    id: cycleLbl
+                    anchors.centerIn: parent
+                    text: parent.on ? ("󰑐 " + parent.mins + "m") : "󰑐 Off"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    font.bold: parent.on
+                    color: parent.on ? Theme.bgDeep : Theme.textMuted
+                }
+                MouseArea {
+                    id: cycleMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.runThemeAction("toggleCycle", "")
+                }
+            }
+
+            Rectangle {
+                visible: dock.themeTabIdx === 0
+                implicitWidth: themeNextLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: themeNextMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+                Text {
+                    id: themeNextLbl
+                    anchors.centerIn: parent
+                    text: "󰒭 Next"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.cyan
+                }
+                MouseArea {
+                    id: themeNextMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.runThemeAction("next", "")
+                }
+            }
+
+            Rectangle {
+                visible: dock.themeTabIdx === 0
+                implicitWidth: guiLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: guiMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+                Text {
+                    id: guiLbl
+                    anchors.centerIn: parent
+                    text: "󰏫 GUI"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.violet
+                }
+                MouseArea {
+                    id: guiMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.runThemeAction("gui", "")
+                }
+            }
+
+            // Wallpaper-tab actions
+            Rectangle {
+                visible: dock.themeTabIdx === 1
+                implicitWidth: wpNextLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: wpNextMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+                Text {
+                    id: wpNextLbl
+                    anchors.centerIn: parent
+                    text: "󰒭 Next"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.cyan
+                }
+                MouseArea {
+                    id: wpNextMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.runWpAction("next", "")
+                }
+            }
+
+            Rectangle {
+                visible: dock.themeTabIdx === 1
+                implicitWidth: wpFavLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: wpFavMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+                Text {
+                    id: wpFavLbl
+                    anchors.centerIn: parent
+                    text: dock.wpData.currentFav ? "󰓎" : "󰓒"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    color: dock.wpData.currentFav ? Theme.amber : Theme.textMuted
+                }
+                MouseArea {
+                    id: wpFavMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.runWpAction("fav", "")
+                }
+            }
+
+            Rectangle {
+                visible: dock.themeTabIdx === 1
+                implicitWidth: wpPauseLbl.implicitWidth + 14
+                implicitHeight: 24
+                radius: Theme.radiusPill
+                color: wpPauseMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+                Text {
+                    id: wpPauseLbl
+                    anchors.centerIn: parent
+                    text: dock.wpData.paused ? "󰐊" : "󰏤"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    color: dock.wpData.paused ? Theme.amber : Theme.mint
+                }
+                MouseArea {
+                    id: wpPauseMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.runWpAction("toggle", "")
+                }
             }
         }
 
-        Item { Layout.fillWidth: true }
+        // Wallpaper folder pills (only on Wallpapers tab)
+        RowLayout {
+            visible: dock.themeTabIdx === 1
+            Layout.fillWidth: true
+            spacing: 6
 
-        Rectangle {
-            implicitWidth: themeNextLbl.implicitWidth + 14
-            implicitHeight: 24
-            radius: Theme.radiusPill
-            color: themeNextMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-            Text {
-                id: themeNextLbl
-                anchors.centerIn: parent
-                text: "󰒭 Next"
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                color: Theme.cyan
-            }
-            MouseArea {
-                id: themeNextMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: dock.runThemeAction("next", "")
-            }
-        }
-
-        Rectangle {
-            implicitWidth: wpSkipLbl.implicitWidth + 14
-            implicitHeight: 24
-            radius: Theme.radiusPill
-            color: wpSkipMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-            Text {
-                id: wpSkipLbl
-                anchors.centerIn: parent
-                text: "󰸉 Next"
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                color: Theme.textMuted
-            }
-            MouseArea {
-                id: wpSkipMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: dock.runThemeAction("wpNext", "")
-            }
-        }
-
-        Rectangle {
-            implicitWidth: guiLbl.implicitWidth + 14
-            implicitHeight: 24
-            radius: Theme.radiusPill
-            color: guiMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
-            Text {
-                id: guiLbl
-                anchors.centerIn: parent
-                text: "󰏫 GUI"
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                color: Theme.violet
-            }
-            MouseArea {
-                id: guiMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: dock.runThemeAction("gui", "")
+            Repeater {
+                model: dock.wpData.folders || ["all"]
+                delegate: Rectangle {
+                    required property var modelData
+                    readonly property bool active: (dock.wpData.folder || "all") === modelData
+                    implicitWidth: wpFldLbl.implicitWidth + 14
+                    implicitHeight: 24
+                    radius: Theme.radiusPill
+                    color: active ? Theme.violet : Theme.bgElevated
+                    Text {
+                        id: wpFldLbl
+                        anchors.centerIn: parent
+                        text: modelData
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        font.bold: active
+                        color: active ? Theme.bgDeep : Theme.textMuted
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dock.runWpAction("setFolder", modelData)
+                    }
+                }
             }
         }
     }
@@ -514,12 +636,12 @@ ColumnLayout {
     // /theme preset list with live gradient swatch bars
     ListView {
         id: themeList
-        visible: dock.activeMode === "theme" && dock.items.length > 0
+        visible: dock.activeMode === "theme" && dock.themeTabIdx === 0 && dock.items.length > 0
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
         spacing: 6
-        model: dock.activeMode === "theme" ? dock.items : []
+        model: dock.activeMode === "theme" && dock.themeTabIdx === 0 ? dock.items : []
         currentIndex: dock.selectedIndex
         onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
@@ -596,6 +718,89 @@ ColumnLayout {
                 onClicked: {
                     dock.selectedIndex = index
                     dock.runThemeAction("use", modelData.slug)
+                }
+            }
+        }
+    }
+
+    // /theme Wallpapers tab: folder-filtered thumbnail grid
+    GridView {
+        id: wpGrid
+        visible: dock.activeMode === "theme" && dock.themeTabIdx === 1 && dock.items.length > 0
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        cellWidth: Math.floor(width / 3)
+        cellHeight: 112
+        model: dock.activeMode === "theme" && dock.themeTabIdx === 1 ? dock.items : []
+        currentIndex: dock.selectedIndex
+        onCurrentIndexChanged: positionViewAtIndex(currentIndex, GridView.Contain)
+
+        delegate: Item {
+            required property var modelData
+            required property int index
+            width: wpGrid.cellWidth
+            height: wpGrid.cellHeight
+            readonly property bool isSel: index === dock.selectedIndex
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 4
+                radius: Theme.radiusPill
+                clip: true
+                color: Theme.bgElevated
+                border.width: isSel || modelData.isCurrent ? 2 : 1
+                border.color: isSel ? Theme.cyan : (modelData.isCurrent ? Theme.mint : Theme.borderSubtle)
+
+                Image {
+                    anchors.fill: parent
+                    source: modelData.thumb || ""
+                    sourceSize: Qt.size(320, 180)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 24
+                    color: Theme.bgGlass
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        spacing: 4
+                        Text {
+                            text: modelData.label || ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            visible: !!modelData.isFav
+                            text: "★"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            color: Theme.amber
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: dock.selectedIndex = index
+                    onClicked: (mouse) => {
+                        dock.selectedIndex = index
+                        if (mouse.button === Qt.RightButton) dock.runWpAction("fav", modelData.wpPath)
+                        else dock.runWpAction("set", modelData.wpPath)
+                    }
                 }
             }
         }

@@ -55,6 +55,7 @@ Scope {
     property var wpData: ({ current: "", paused: false, wallpapers: [] })
     property var themePresets: []
     property var themeCycle: ({ enabled: false, intervalSec: 3600, lastCycled: 0 })
+    property int themeTabIdx: 0 // 0 = themes, 1 = wallpapers
     property var briefEntries: []
     property bool briefLoading: false
 
@@ -236,6 +237,7 @@ Scope {
         else if (activeMode === "theme") {
             themeProc.running = true
             themeCycleProc.running = true
+            wpProc.running = true
         }
         else if (activeMode === "gg" && !ggLoading && ggData.gmail.length === 0 && ggData.drive.length === 0) refreshGoogle()
         else if (activeMode === "brief" && briefEntries.length === 0 && !briefLoading) {
@@ -966,6 +968,27 @@ Scope {
         }
 
         if (activeMode === "theme") {
+            if (themeTabIdx === 1) {
+                var wps = wpData.wallpapers || []
+                for (i = 0; i < wps.length; i++) {
+                    var w = wps[i]
+                    if (!fl || w.name.toLowerCase().indexOf(fl) !== -1) {
+                        var isCur = wpData.current === w.path
+                        var isFav = !!w.fav
+                        out.push({
+                            label: w.name,
+                            sublabel: isFav ? "★" : "",
+                            thumb: "file://" + w.path,
+                            isCurrent: isCur,
+                            isFav: isFav,
+                            accent: isCur ? Theme.mint : (isFav ? Theme.amber : Theme.textMuted),
+                            wpAction: "set",
+                            wpPath: w.path
+                        })
+                    }
+                }
+                return out
+            }
             var presets = themePresets || []
             for (i = 0; i < presets.length; i++) {
                 var tp = presets[i]
@@ -1201,7 +1224,11 @@ Scope {
             return Math.min(340, 20 + rows * 102)
         }
         if (activeMode === "theme") {
-            return Math.min(380, 58 + Math.max(1, items.length) * 56)
+            if (themeTabIdx === 1) {
+                var wpRows = Math.ceil(Math.max(1, items.length) / 3)
+                return Math.min(440, 94 + wpRows * 112)
+            }
+            return Math.min(380, 62 + Math.max(1, items.length) * 56)
         }
         if (items.length === 0) return 58
         var headerH = (activeMode === "agy" ? 68 : ((activeMode === "brief" || activeMode === "note") ? 36 : 0)) + 18
@@ -1331,6 +1358,27 @@ Scope {
         }
     }
 
+    function runWpAction(actionName, wpPath) {
+        if (actionName === "fav") {
+            if (wpPath) spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "fav", wpPath])
+            else spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "fav"])
+        } else if (actionName === "next") {
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "next"])
+        } else if (actionName === "toggle") {
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "toggle"])
+        } else if (actionName === "setFolder" && wpPath) {
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", wpPath])
+        } else if (actionName === "cycleFolder") {
+            var fList = wpData.folders || ["all"]
+            var curF = wpData.folder || "all"
+            var nextF = fList[(fList.indexOf(curF) + 1) % fList.length]
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", nextF])
+        } else if (actionName === "set" && wpPath) {
+            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "set", wpPath])
+        }
+        wpReloadTimer.restart()
+    }
+
     function runThemeAction(actionName, slug) {
         if (actionName === "use" && slug) {
             spawnCmd(["python3", dockScope.rigBin + "/aurora-theme", "use", slug])
@@ -1346,6 +1394,7 @@ Scope {
             spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "next"])
         }
         themeReloadTimer.restart()
+        wpReloadTimer.restart()
     }
 
     function activateItem(actionName) {
@@ -1466,6 +1515,14 @@ Scope {
         }
 
         if (activeMode === "theme") {
+            if (themeTabIdx === 1) {
+                if (actionName === "fav") {
+                    runWpAction("fav", it.wpPath)
+                    return
+                }
+                if (it.wpAction === "set" && it.wpPath) runWpAction("set", it.wpPath)
+                return
+            }
             if (it.themeAction === "use" && it.slug) runThemeAction("use", it.slug)
             return
         }
@@ -1825,7 +1882,9 @@ Scope {
                                 dockScope.selectedIndex = 0
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "theme") {
-                                dockScope.runThemeAction("next", "")
+                                dockScope.themeTabIdx = (dockScope.themeTabIdx + 1) % 2
+                                dockScope.selectedIndex = 0
+                                if (dockScope.themeTabIdx === 1) wpProc.running = true
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "brief") {
                                 var order = ["all", "arch", "deepmind", "poe2"]

@@ -29,7 +29,7 @@ ColumnLayout {
                 implicitWidth: brTabLbl.implicitWidth + 14
                 implicitHeight: 24
                 radius: Theme.radiusPill
-                color: active ? Theme.mint : Theme.bgElevated
+                color: active ? Theme.cyan : Theme.bgElevated
                 Text {
                     id: brTabLbl
                     anchors.centerIn: parent
@@ -96,7 +96,7 @@ ColumnLayout {
                 implicitWidth: cbTabLbl.implicitWidth + 16
                 implicitHeight: 24
                 radius: Theme.radiusPill
-                color: active ? Theme.mint : Theme.bgElevated
+                color: active ? Theme.cyan : Theme.bgElevated
 
                 Text {
                     id: cbTabLbl
@@ -896,8 +896,8 @@ ColumnLayout {
                 radius: Theme.radiusPill
                 clip: true
                 color: Theme.bgElevated
-                border.width: isSel ? 2 : 1
-                border.color: isSel ? Theme.mint : Theme.borderSubtle
+                border.width: 0
+                border.color: "transparent"
 
                 Image {
                     anchors.fill: parent
@@ -943,7 +943,7 @@ ColumnLayout {
                     radius: parent.radius
                     color: "transparent"
                     border.width: isSel ? 2 : 1
-                    border.color: isSel ? Theme.mint : Theme.borderSubtle
+                    border.color: isSel ? Theme.cyan : Theme.borderSubtle
                 }
 
                 MouseArea {

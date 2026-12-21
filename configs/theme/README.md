@@ -64,7 +64,7 @@ Optional top-level `"hypr"` object (defaults to `aurora-slate` values if omitted
 ## Gotchas for Future Agents
 
 1. **Never edit generated files directly** — edit `palette.json` or `presets/*.json`, then run `build_theme.py` (or `aurora-theme use`). `rig apply` will warn/overwrite manual edits.
-2. **Never rename `configs/gemini/themes/aurora-slate.json`** — `agy` watches that filename via symlink (`~/.gemini/antigravity-cli/themes`). Only the internal JSON `"name"` changes when switching presets.
+2. **Never rename `configs/gemini/themes/aurora-slate.json` or its JSON `"name"` (`"aurora-theme"`)** — `agy` tracks the active theme by `"name"` and live-reloads that file via symlink (`~/.gemini/antigravity-cli/themes`). Keeping `"name": "aurora-theme"` fixed means switching presets updates `agy` immediately without ever re-picking in `/theme`.
 3. **Never write directly to `~/.gemini/antigravity-cli/themes/`** — agent `write_file` is blocked by a hardcoded protection boundary there. Always write into `rig/configs/gemini/themes/` (or via `build_theme.py`).
 4. **Always keep `"paintScreen": false` in `agy` theme JSON** — setting it to `true` paints an opaque background over Ghostty's `0.92` blur.
 5. **No hardcoded hexes in Quickshell QML/JS** — use `Theme.*` tokens (`Theme.bgDeep`, `Theme.divider`, `Theme.bgHoverSubtle`, `Theme.cyanTintBg`, etc.) and `Theme.accent(name)` for dynamic JS accent lookups (e.g. `DockDetectors.js`).

@@ -221,7 +221,7 @@ void main() {{
 
 def render_agy_theme(name: str, c: dict[str, str]) -> str:
     payload = {
-        "name": name,
+        "name": "aurora-theme",
         "base": "dark",
         "light": False,
         "paintScreen": False,

@@ -53,6 +53,8 @@ Scope {
     property var wsEntries: []
     property var noteEntries: []
     property var wpData: ({ current: "", paused: false, wallpapers: [] })
+    property var themePresets: []
+    property var themeCycle: ({ enabled: false, intervalSec: 3600, lastCycled: 0 })
     property var briefEntries: []
     property bool briefLoading: false
 
@@ -147,7 +149,7 @@ Scope {
         { cmd: "/win",      desc: "Switch or close open windows",        glyph: "󰖲", accent: Theme.amber,  needsArg: false, instant: false },
         { cmd: "/n",        desc: "Search notes or Ctrl+Enter -> inbox", glyph: "󰎜", accent: Theme.mint,   needsArg: true,  instant: false },
         { cmd: "/ws",       desc: "Open workset",                        glyph: "󰉋", accent: Theme.amber,  needsArg: false, instant: false },
-        { cmd: "/wp",       desc: "Rotate or pick wallpaper",            glyph: "󰸉", accent: Theme.violet, needsArg: false, instant: false },
+        { cmd: "/theme",    desc: "Switch theme preset & wallpaper",     glyph: "󰏘", accent: Theme.violet, needsArg: false, instant: false },
         { cmd: "/math",     desc: "Math doodle scratchpad",              glyph: "󰃬", accent: Theme.cyan,   needsArg: false, instant: false },
         { cmd: "/brief",    desc: "News & RSS briefing",                 glyph: "󰖟", accent: Theme.mint,   needsArg: false, instant: false },
         { cmd: "/gg",       desc: "Gmail & Google Drive",                glyph: "󰊭", accent: Theme.cyan,   needsArg: false, instant: false },
@@ -201,7 +203,7 @@ Scope {
             if (verb === "/win" || verb === "/w") return { mode: "win", filter: arg.toLowerCase() }
             if (verb === "/n" || verb === "/note" || verb === "/notes") return { mode: "note", filter: arg }
             if (verb === "/ws") return { mode: "ws", filter: arg.toLowerCase() }
-            if (verb === "/wp" || verb === "/wall" || verb === "/wallpaper") return { mode: "wp", filter: arg.toLowerCase() }
+            if (verb === "/theme" || verb === "/themes") return { mode: "theme", filter: arg.toLowerCase() }
             if (verb === "/math") return { mode: "math", filter: arg }
             if (verb === "/brief" || verb === "/news") return { mode: "brief", filter: arg.toLowerCase() }
             if (verb === "/gg" || verb === "/google") return { mode: "gg", filter: arg.toLowerCase() }
@@ -231,7 +233,10 @@ Scope {
         }
         else if (activeMode === "ws") wsProc.running = true
         else if (activeMode === "note") noteProc.running = true
-        else if (activeMode === "wp") wpProc.running = true
+        else if (activeMode === "theme") {
+            themeProc.running = true
+            themeCycleProc.running = true
+        }
         else if (activeMode === "gg" && !ggLoading && ggData.gmail.length === 0 && ggData.drive.length === 0) refreshGoogle()
         else if (activeMode === "brief" && briefEntries.length === 0 && !briefLoading) {
             refreshBrief(false)
@@ -720,6 +725,34 @@ Scope {
     }
 
     Process {
+        id: themeProc
+        command: ["python3", dockScope.rigBin + "/aurora-theme", "list", "--json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    dockScope.themePresets = JSON.parse(this.text)
+                } catch (e) {
+                    dockScope.themePresets = []
+                }
+            }
+        }
+    }
+
+    Process {
+        id: themeCycleProc
+        command: ["python3", dockScope.rigBin + "/aurora-theme", "cycle", "status", "--json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    dockScope.themeCycle = JSON.parse(this.text)
+                } catch (e) {
+                    dockScope.themeCycle = { enabled: false, intervalSec: 3600, lastCycled: 0 }
+                }
+            }
+        }
+    }
+
+    Process {
         id: briefProc
         stdout: StdioCollector {
             onStreamFinished: {
@@ -932,22 +965,24 @@ Scope {
             return out
         }
 
-        if (activeMode === "wp") {
-            var wps = wpData.wallpapers || []
-            for (i = 0; i < wps.length; i++) {
-                var w = wps[i]
-                if (!fl || w.name.toLowerCase().indexOf(fl) !== -1) {
-                    var isCur = wpData.current === w.path
-                    var isFav = !!w.fav
+        if (activeMode === "theme") {
+            var presets = themePresets || []
+            for (i = 0; i < presets.length; i++) {
+                var tp = presets[i]
+                var tHay = ((tp.name || "") + " " + (tp.slug || "") + " " + (tp.wallpaperDir || "")).toLowerCase()
+                if (!fl || tHay.indexOf(fl) !== -1) {
+                    var metaParts = []
+                    if (tp.rounding !== undefined) metaParts.push("r" + tp.rounding)
+                    if (tp.gapsIn !== undefined && tp.gapsOut !== undefined) metaParts.push(tp.gapsIn + "/" + tp.gapsOut)
+                    if (tp.wallpaperDir) metaParts.push("wp:" + tp.wallpaperDir)
                     out.push({
-                        label: w.name,
-                        sublabel: isFav ? "★" : "",
-                        thumb: "file://" + w.path,
-                        isCurrent: isCur,
-                        isFav: isFav,
-                        accent: isCur ? Theme.mint : (isFav ? Theme.amber : Theme.textMuted),
-                        wpAction: "set",
-                        wpPath: w.path
+                        label: tp.name || tp.slug,
+                        sublabel: metaParts.join(" · "),
+                        slug: tp.slug,
+                        isActiveTheme: !!tp.active,
+                        swatches: tp.swatches || [],
+                        accent: tp.accent || Theme.cyan,
+                        themeAction: "use"
                     })
                 }
             }
@@ -1165,9 +1200,8 @@ Scope {
             var rows = Math.ceil(Math.max(1, items.length) / tileColumns)
             return Math.min(340, 20 + rows * 102)
         }
-        if (activeMode === "wp") {
-            var wpRows = Math.ceil(Math.max(1, items.length) / 3)
-            return Math.min(420, 62 + wpRows * 112)
+        if (activeMode === "theme") {
+            return Math.min(380, 58 + Math.max(1, items.length) * 56)
         }
         if (items.length === 0) return 58
         var headerH = (activeMode === "agy" ? 68 : ((activeMode === "brief" || activeMode === "note") ? 36 : 0)) + 18
@@ -1297,25 +1331,21 @@ Scope {
         }
     }
 
-    function runWpAction(actionName, wpPath) {
-        if (actionName === "fav") {
-            if (wpPath) spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "fav", wpPath])
-            else spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "fav"])
+    function runThemeAction(actionName, slug) {
+        if (actionName === "use" && slug) {
+            spawnCmd(["python3", dockScope.rigBin + "/aurora-theme", "use", slug])
         } else if (actionName === "next") {
+            spawnCmd(["python3", dockScope.rigBin + "/aurora-theme", "next"])
+        } else if (actionName === "toggleCycle") {
+            spawnCmd(["python3", dockScope.rigBin + "/aurora-theme", "cycle", "toggle"])
+        } else if (actionName === "gui") {
+            closeDock()
+            spawnCmd(["python3", dockScope.rigBin + "/aurora-theme", "gui"])
+            return
+        } else if (actionName === "wpNext") {
             spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "next"])
-        } else if (actionName === "toggle") {
-            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "toggle"])
-        } else if (actionName === "setFolder" && wpPath) {
-            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", wpPath])
-        } else if (actionName === "cycleFolder") {
-            var fList = wpData.folders || ["all"]
-            var curF = wpData.folder || "all"
-            var nextF = fList[(fList.indexOf(curF) + 1) % fList.length]
-            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", nextF])
-        } else if (actionName === "set" && wpPath) {
-            spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "set", wpPath])
         }
-        wpReloadTimer.restart()
+        themeReloadTimer.restart()
     }
 
     function activateItem(actionName) {
@@ -1435,12 +1465,8 @@ Scope {
             return
         }
 
-        if (activeMode === "wp") {
-            if (actionName === "fav") {
-                runWpAction("fav", it.wpPath)
-                return
-            }
-            if (it.wpAction === "set" && it.wpPath) runWpAction("set", it.wpPath)
+        if (activeMode === "theme") {
+            if (it.themeAction === "use" && it.slug) runThemeAction("use", it.slug)
             return
         }
 
@@ -1495,6 +1521,23 @@ Scope {
         running: true
         repeat: true
         onTriggered: dockScope.spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "tick"])
+    }
+
+    Timer {
+        id: themeCycleTimer
+        interval: 60 * 1000
+        running: true
+        repeat: true
+        onTriggered: dockScope.spawnCmd(["python3", dockScope.rigBin + "/aurora-theme", "cycle", "tick"])
+    }
+
+    Timer {
+        id: themeReloadTimer
+        interval: 350
+        onTriggered: {
+            themeProc.running = true
+            themeCycleProc.running = true
+        }
     }
 
     Timer {
@@ -1686,7 +1729,7 @@ Scope {
                             if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return Theme.accent(dockScope.detectedInfo.accent)
                             if (dockScope.activeMode === "vs" || dockScope.activeMode === "ask" || dockScope.activeMode === "math" || dockScope.activeMode === "grab") return Theme.cyan
                             if (dockScope.activeMode === "cb" || dockScope.activeMode === "note" || dockScope.activeMode === "brief") return Theme.mint
-                            if (dockScope.activeMode === "agy" || dockScope.activeMode === "wp") return Theme.violet
+                            if (dockScope.activeMode === "agy" || dockScope.activeMode === "theme") return Theme.violet
                             if (dockScope.activeMode === "ws" || dockScope.activeMode === "win" || dockScope.activeMode === "shell") return Theme.amber
                             return Theme.borderSubtle
                         }
@@ -1708,7 +1751,7 @@ Scope {
                                 if (dockScope.activeMode === "shell") return "󰆍 sh"
                                 if (dockScope.activeMode === "ws") return "󰉋 ws"
                                 if (dockScope.activeMode === "note") return "󰠮 note"
-                                if (dockScope.activeMode === "wp") return "󰸉 wp"
+                                if (dockScope.activeMode === "theme") return "󰏘 theme"
                                 if (dockScope.activeMode === "apps") return "# app"
                                 if (dockScope.activeMode === "calc") return "= math"
                                 return "󰘳 cmd"
@@ -1781,12 +1824,8 @@ Scope {
                                 dockScope.agyTabIdx = (dockScope.agyTabIdx + 1) % 2
                                 dockScope.selectedIndex = 0
                                 ev.accepted = true
-                            } else if (dockScope.activeMode === "wp") {
-                                var fList2 = dockScope.wpData.folders || ["all"]
-                                var curF2 = dockScope.wpData.folder || "all"
-                                var nextF2 = fList2[(fList2.indexOf(curF2) + 1) % fList2.length]
-                                dockScope.spawnCmd(["python3", dockScope.rigBin + "/wallpaper-rotate", "folder", nextF2])
-                                wpReloadTimer.restart()
+                            } else if (dockScope.activeMode === "theme") {
+                                dockScope.runThemeAction("next", "")
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "brief") {
                                 var order = ["all", "arch", "deepmind", "poe2"]
@@ -1811,9 +1850,6 @@ Scope {
                                 ev.accepted = true
                             } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_G && (dockScope.activeMode === "ws" || dockScope.activeMode === "search")) {
                                 dockScope.activateItem("gh")
-                                ev.accepted = true
-                            } else if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_F && dockScope.activeMode === "wp") {
-                                dockScope.activateItem("fav")
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "agy"
                                        && (ev.key === Qt.Key_0 || ev.key === Qt.Key_1 || ev.key === Qt.Key_2 || ev.key === Qt.Key_3)

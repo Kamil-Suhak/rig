@@ -1,99 +1,99 @@
 # Aurora Slate theme for Yazi (generated from configs/theme/palette.json)
 
 [mgr]
-cwd = { fg = "#a78bfa", bold = true }
+cwd = { fg = "#f59e6b", bold = true }
 
-hovered         = { fg = "#12101d", bg = "#a78bfa", bold = true }
+hovered         = { fg = "#141110", bg = "#f59e6b", bold = true }
 preview_hovered = { underline = true }
 
-find_keyword  = { fg = "#f2c98a", bold = true, italic = true, underline = true }
-find_position = { fg = "#d2a8ff", bg = "reset", bold = true, italic = true }
+find_keyword  = { fg = "#ffcb77", bold = true, italic = true, underline = true }
+find_position = { fg = "#d48ec2", bg = "reset", bold = true, italic = true }
 
-marker_copied   = { fg = "#7ce8d0", bg = "#7ce8d0" }
-marker_cut      = { fg = "#ff6ea9", bg = "#ff6ea9" }
-marker_marked   = { fg = "#a78bfa", bg = "#a78bfa" }
-marker_selected = { fg = "#f2c98a", bg = "#f2c98a" }
+marker_copied   = { fg = "#e5c07b", bg = "#e5c07b" }
+marker_cut      = { fg = "#f7768e", bg = "#f7768e" }
+marker_marked   = { fg = "#f59e6b", bg = "#f59e6b" }
+marker_selected = { fg = "#ffcb77", bg = "#ffcb77" }
 
-tab_active   = { fg = "#12101d", bg = "#a78bfa", bold = true }
-tab_inactive = { fg = "#e2ddf2", bg = "#1f1b33" }
+tab_active   = { fg = "#141110", bg = "#f59e6b", bold = true }
+tab_inactive = { fg = "#ebe2dc", bg = "#231c19" }
 tab_width    = 1
 
-count_copied   = { fg = "#12101d", bg = "#7ce8d0" }
-count_cut      = { fg = "#12101d", bg = "#ff6ea9" }
-count_selected = { fg = "#12101d", bg = "#f2c98a" }
+count_copied   = { fg = "#141110", bg = "#e5c07b" }
+count_cut      = { fg = "#141110", bg = "#f7768e" }
+count_selected = { fg = "#141110", bg = "#ffcb77" }
 
 border_symbol = "│"
-border_style  = { fg = "#3b3259" }
+border_style  = { fg = "#453630" }
 
 [mode]
-normal_main = { fg = "#12101d", bg = "#a78bfa", bold = true }
-normal_alt  = { fg = "#a78bfa", bg = "#1f1b33" }
-select_main = { fg = "#12101d", bg = "#7ce8d0", bold = true }
-select_alt  = { fg = "#7ce8d0", bg = "#1f1b33" }
-unset_main  = { fg = "#12101d", bg = "#ff6ea9", bold = true }
-unset_alt   = { fg = "#ff6ea9", bg = "#1f1b33" }
+normal_main = { fg = "#141110", bg = "#f59e6b", bold = true }
+normal_alt  = { fg = "#f59e6b", bg = "#231c19" }
+select_main = { fg = "#141110", bg = "#e5c07b", bold = true }
+select_alt  = { fg = "#e5c07b", bg = "#231c19" }
+unset_main  = { fg = "#141110", bg = "#f7768e", bold = true }
+unset_alt   = { fg = "#f7768e", bg = "#231c19" }
 
 [status]
-overall   = { fg = "#e2ddf2", bg = "#12101d" }
+overall   = { fg = "#ebe2dc", bg = "#141110" }
 sep_left  = { open = "", close = "" }
 sep_right = { open = "", close = "" }
 
-progress_label  = { fg = "#e2ddf2", bold = true }
-progress_normal = { fg = "#a78bfa", bg = "#1f1b33" }
-progress_error  = { fg = "#ff6ea9", bg = "#1f1b33" }
+progress_label  = { fg = "#ebe2dc", bold = true }
+progress_normal = { fg = "#f59e6b", bg = "#231c19" }
+progress_error  = { fg = "#f7768e", bg = "#231c19" }
 
-perm_type  = { fg = "#a78bfa" }
-perm_read  = { fg = "#7ce8d0" }
-perm_write = { fg = "#f2c98a" }
-perm_exec  = { fg = "#ff6ea9" }
-perm_sep   = { fg = "#7d729c" }
+perm_type  = { fg = "#f59e6b" }
+perm_read  = { fg = "#e5c07b" }
+perm_write = { fg = "#ffcb77" }
+perm_exec  = { fg = "#f7768e" }
+perm_sep   = { fg = "#87766c" }
 
 [pick]
-border   = { fg = "#a78bfa" }
-active   = { fg = "#d2a8ff", bold = true }
-inactive = { fg = "#e2ddf2" }
+border   = { fg = "#f59e6b" }
+active   = { fg = "#d48ec2", bold = true }
+inactive = { fg = "#ebe2dc" }
 
 [input]
-border   = { fg = "#a78bfa" }
-title    = { fg = "#a78bfa" }
-value    = { fg = "#e2ddf2" }
+border   = { fg = "#f59e6b" }
+title    = { fg = "#f59e6b" }
+value    = { fg = "#ebe2dc" }
 selected = { reversed = true }
 
 [cmp]
-border = { fg = "#a78bfa" }
+border = { fg = "#f59e6b" }
 
 [tasks]
-border  = { fg = "#a78bfa" }
-title   = { fg = "#a78bfa" }
-hovered = { fg = "#12101d", bg = "#a78bfa" }
+border  = { fg = "#f59e6b" }
+title   = { fg = "#f59e6b" }
+hovered = { fg = "#141110", bg = "#f59e6b" }
 
 [which]
-mask            = { bg = "#12101d" }
-cand            = { fg = "#a78bfa" }
-rest            = { fg = "#7d729c" }
-desc            = { fg = "#e2ddf2" }
+mask            = { bg = "#141110" }
+cand            = { fg = "#f59e6b" }
+rest            = { fg = "#87766c" }
+desc            = { fg = "#ebe2dc" }
 separator       = "  "
-separator_style = { fg = "#3b3259" }
+separator_style = { fg = "#453630" }
 
 [help]
-on      = { fg = "#a78bfa" }
-run     = { fg = "#d2a8ff" }
-desc    = { fg = "#e2ddf2" }
+on      = { fg = "#f59e6b" }
+run     = { fg = "#d48ec2" }
+desc    = { fg = "#ebe2dc" }
 hovered = { reversed = true, bold = true }
-footer  = { fg = "#12101d", bg = "#e2ddf2" }
+footer  = { fg = "#141110", bg = "#ebe2dc" }
 
 [notify]
-title_info  = { fg = "#a78bfa" }
-title_warn  = { fg = "#f2c98a" }
-title_error = { fg = "#ff6ea9" }
+title_info  = { fg = "#f59e6b" }
+title_warn  = { fg = "#ffcb77" }
+title_error = { fg = "#f7768e" }
 
 [filetype]
 rules = [
-  { mime = "image/*", fg = "#d2a8ff" },
-  { mime = "{audio,video}/*", fg = "#f2c98a" },
-  { mime = "application/{zip,rar,7z*,tar,gzip,xz,zstd,bzip*}", fg = "#ff6ea9" },
-  { mime = "application/{pdf,doc,rtf}", fg = "#7ce8d0" },
-  { url = "*", is = "orphan", fg = "#ff6ea9" },
-  { url = "*", is = "exec", fg = "#7ce8d0" },
-  { url = "*/", fg = "#a78bfa", bold = true },
+  { mime = "image/*", fg = "#d48ec2" },
+  { mime = "{audio,video}/*", fg = "#ffcb77" },
+  { mime = "application/{zip,rar,7z*,tar,gzip,xz,zstd,bzip*}", fg = "#f7768e" },
+  { mime = "application/{pdf,doc,rtf}", fg = "#e5c07b" },
+  { url = "*", is = "orphan", fg = "#f7768e" },
+  { url = "*", is = "exec", fg = "#e5c07b" },
+  { url = "*/", fg = "#f59e6b", bold = true },
 ]

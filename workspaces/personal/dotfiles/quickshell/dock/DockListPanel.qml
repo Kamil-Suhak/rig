@@ -229,47 +229,46 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
     }
 
-    // /wp header controls (folders + quick actions)
+    // /theme header controls (cycle toggle + next + wallpaper next + GUI wheel)
     RowLayout {
-        visible: dock.activeMode === "wp"
+        visible: dock.activeMode === "theme"
         Layout.fillWidth: true
         spacing: 6
 
-        Repeater {
-            model: dock.wpData.folders || ["all"]
-            delegate: Rectangle {
-                required property var modelData
-                readonly property bool active: (dock.wpData.folder || "all") === modelData
-                implicitWidth: wpFldLbl.implicitWidth + 14
-                implicitHeight: 24
-                radius: Theme.radiusPill
-                color: active ? Theme.violet : Theme.bgElevated
-                Text {
-                    id: wpFldLbl
-                    anchors.centerIn: parent
-                    text: modelData
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
-                    font.bold: active
-                    color: active ? Theme.bgDeep : Theme.textMuted
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: dock.runWpAction("setFolder", modelData)
-                }
+        Rectangle {
+            readonly property bool on: !!(dock.themeCycle && dock.themeCycle.enabled)
+            readonly property int mins: dock.themeCycle && dock.themeCycle.intervalSec ? Math.round(dock.themeCycle.intervalSec / 60) : 60
+            implicitWidth: cycleLbl.implicitWidth + 14
+            implicitHeight: 24
+            radius: Theme.radiusPill
+            color: on ? Theme.mint : (cycleMouse.containsMouse ? Theme.bgHover : Theme.bgElevated)
+            Text {
+                id: cycleLbl
+                anchors.centerIn: parent
+                text: parent.on ? ("󰑐 Cycle " + parent.mins + "m") : "󰑐 Cycle Off"
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.bold: parent.on
+                color: parent.on ? Theme.bgDeep : Theme.textMuted
+            }
+            MouseArea {
+                id: cycleMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: dock.runThemeAction("toggleCycle", "")
             }
         }
 
         Item { Layout.fillWidth: true }
 
         Rectangle {
-            implicitWidth: wpNextLbl.implicitWidth + 14
+            implicitWidth: themeNextLbl.implicitWidth + 14
             implicitHeight: 24
             radius: Theme.radiusPill
-            color: wpNextMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+            color: themeNextMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
             Text {
-                id: wpNextLbl
+                id: themeNextLbl
                 anchors.centerIn: parent
                 text: "󰒭 Next"
                 font.family: Theme.fontFamily
@@ -277,55 +276,55 @@ ColumnLayout {
                 color: Theme.cyan
             }
             MouseArea {
-                id: wpNextMouse
+                id: themeNextMouse
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: dock.runWpAction("next", "")
+                onClicked: dock.runThemeAction("next", "")
             }
         }
 
         Rectangle {
-            implicitWidth: wpFavLbl.implicitWidth + 14
+            implicitWidth: wpSkipLbl.implicitWidth + 14
             implicitHeight: 24
             radius: Theme.radiusPill
-            color: wpFavMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+            color: wpSkipMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
             Text {
-                id: wpFavLbl
+                id: wpSkipLbl
                 anchors.centerIn: parent
-                text: dock.wpData.currentFav ? "󰓎" : "󰓒"
+                text: "󰸉 Next"
                 font.family: Theme.fontFamily
-                font.pixelSize: 12
-                color: dock.wpData.currentFav ? Theme.amber : Theme.textMuted
+                font.pixelSize: 11
+                color: Theme.textMuted
             }
             MouseArea {
-                id: wpFavMouse
+                id: wpSkipMouse
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: dock.runWpAction("fav", "")
+                onClicked: dock.runThemeAction("wpNext", "")
             }
         }
 
         Rectangle {
-            implicitWidth: wpPauseLbl.implicitWidth + 14
+            implicitWidth: guiLbl.implicitWidth + 14
             implicitHeight: 24
             radius: Theme.radiusPill
-            color: wpPauseMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
+            color: guiMouse.containsMouse ? Theme.bgHover : Theme.bgElevated
             Text {
-                id: wpPauseLbl
+                id: guiLbl
                 anchors.centerIn: parent
-                text: dock.wpData.paused ? "󰐊" : "󰏤"
+                text: "󰏫 GUI"
                 font.family: Theme.fontFamily
-                font.pixelSize: 12
-                color: dock.wpData.paused ? Theme.amber : Theme.mint
+                font.pixelSize: 11
+                color: Theme.violet
             }
             MouseArea {
-                id: wpPauseMouse
+                id: guiMouse
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: dock.runWpAction("toggle", "")
+                onClicked: dock.runThemeAction("gui", "")
             }
         }
     }
@@ -512,84 +511,91 @@ ColumnLayout {
         Layout.margins: 6
     }
 
-    // /wp thumbnail grid
-    GridView {
-        id: wpGrid
-        visible: dock.activeMode === "wp" && dock.items.length > 0
+    // /theme preset list with live gradient swatch bars
+    ListView {
+        id: themeList
+        visible: dock.activeMode === "theme" && dock.items.length > 0
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        cellWidth: Math.floor(width / 3)
-        cellHeight: 112
-        model: dock.activeMode === "wp" ? dock.items : []
+        spacing: 6
+        model: dock.activeMode === "theme" ? dock.items : []
         currentIndex: dock.selectedIndex
-        onCurrentIndexChanged: positionViewAtIndex(currentIndex, GridView.Contain)
+        onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
-        delegate: Item {
+        delegate: Rectangle {
             required property var modelData
             required property int index
-            width: wpGrid.cellWidth
-            height: wpGrid.cellHeight
             readonly property bool isSel: index === dock.selectedIndex
+            readonly property bool isActive: !!modelData.isActiveTheme
+            width: themeList.width
+            height: 48
+            radius: Theme.radiusPill
+            color: isSel ? Theme.bgHover : Theme.bgElevated
+            border.width: isSel || isActive ? 1 : 0
+            border.color: isActive ? Theme.mint : Theme.cyan
 
-            Rectangle {
+            RowLayout {
                 anchors.fill: parent
-                anchors.margins: 4
-                radius: 8
-                clip: true
-                color: Theme.bgElevated
-                border.width: isSel || modelData.isCurrent ? 2 : 1
-                border.color: isSel ? Theme.cyan : (modelData.isCurrent ? Theme.mint : Qt.rgba(1, 1, 1, 0.08))
+                anchors.leftMargin: 10
+                anchors.rightMargin: 12
+                spacing: 12
 
-                Image {
-                    anchors.fill: parent
-                    source: modelData.thumb || ""
-                    sourceSize: Qt.size(320, 180)
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                }
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 24
-                    color: Qt.rgba(0.04, 0.06, 0.09, 0.78)
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
-                        spacing: 4
-                        Text {
-                            text: modelData.label || ""
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            color: Theme.textPrimary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                        Text {
-                            visible: !!modelData.isFav
-                            text: "★"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                            color: Theme.amber
+                // 4-stop gradient swatch bar
+                Row {
+                    spacing: 0
+                    clip: true
+                    Repeater {
+                        model: modelData.swatches || []
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: 14
+                            height: 22
+                            color: modelData
                         }
                     }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: dock.selectedIndex = index
-                    onClicked: (mouse) => {
-                        dock.selectedIndex = index
-                        if (mouse.button === Qt.RightButton) dock.runWpAction("fav", modelData.wpPath)
-                        else dock.runWpAction("set", modelData.wpPath)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Text {
+                        text: modelData.label || ""
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 13
+                        font.bold: isActive || isSel
+                        color: isActive ? Theme.mint : Theme.textPrimary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
+                    Text {
+                        text: modelData.sublabel || ""
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 10
+                        color: Theme.textMuted
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Text {
+                    visible: isActive
+                    text: "ACTIVE"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.mint
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onEntered: dock.selectedIndex = index
+                onClicked: {
+                    dock.selectedIndex = index
+                    dock.runThemeAction("use", modelData.slug)
                 }
             }
         }
@@ -597,7 +603,7 @@ ColumnLayout {
 
     ListView {
         id: dockList
-        visible: dock.activeMode !== "wp" && dock.items.length > 0
+        visible: dock.activeMode !== "theme" && dock.items.length > 0
         Layout.fillWidth: true
         Layout.maximumWidth: parent.width
         Layout.fillHeight: true

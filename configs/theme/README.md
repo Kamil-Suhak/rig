@@ -30,8 +30,11 @@ Generated targets (all in sync from one file):
 
 - **`aurora-theme`** (`configs/bin/aurora-theme`, symlinked at `~/.local/bin/aurora-theme`)
   - `aurora-theme` — interactive preset picker with truecolor ANSI gradient swatches
-  - `aurora-theme list` — list presets (`*` marks active)
-  - `aurora-theme use <slug>` — copy preset → `palette.json`, rebuild all targets, reload Hyprland
+  - `aurora-theme list [--json]` — list presets (`*` marks active; `--json` consumed by Quickshell `/theme`)
+  - `aurora-theme use <slug> [--no-wallpaper]` — copy preset → `palette.json`, rebuild all targets, reload Hyprland, switch wallpaper folder
+  - `aurora-theme next` — cycle immediately to the next preset
+  - `aurora-theme cycle status|toggle|on|off|tick|interval [minutes] [--json]` — automatic theme cycling (off by default, 60m interval)
+  - `aurora-theme wallpaper <slug> <folder>` — bind a wallpaper folder under `~/Pictures/wallpapers/` (or `all` / path / `""`) to a preset
   - `aurora-theme save <slug>` — snapshot current `palette.json` into `presets/<slug>.json`
   - `aurora-theme rm <slug>` — delete a preset (`aurora-slate` requires `--force`)
   - `aurora-theme gui` — launch the floating GTK4 color wheel (`configs/theme/picker.py`, Hyprland float rule `aurora-picker-float`)

@@ -9,11 +9,11 @@ cat > "$spec_file" <<'EOF'
   "prompt": "Power",
   "preset": "row",
   "items": [
-    { "label": "Lock",     "info": "Lock",     "glyph": "󰌾", "accent": "#a78bfa" },
-    { "label": "Suspend",  "info": "Suspend",  "glyph": "󰤄", "accent": "#7ce8d0" },
-    { "label": "Logout",   "info": "Logout",   "glyph": "󰍃", "accent": "#d2a8ff" },
-    { "label": "Reboot",   "info": "Reboot",   "glyph": "󰜉", "accent": "#f2c98a" },
-    { "label": "Shutdown", "info": "Shutdown", "glyph": "󰐥", "accent": "#ff6ea9" }
+    { "label": "Lock",     "info": "Lock",     "glyph": "󰌾", "accent": "#f59e6b" },
+    { "label": "Suspend",  "info": "Suspend",  "glyph": "󰤄", "accent": "#e5c07b" },
+    { "label": "Logout",   "info": "Logout",   "glyph": "󰍃", "accent": "#d48ec2" },
+    { "label": "Reboot",   "info": "Reboot",   "glyph": "󰜉", "accent": "#ffcb77" },
+    { "label": "Shutdown", "info": "Shutdown", "glyph": "󰐥", "accent": "#f7768e" }
   ]
 }
 EOF

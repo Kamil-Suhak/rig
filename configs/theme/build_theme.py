@@ -76,7 +76,9 @@ def load_palette(path: Path = PALETTE_PATH) -> tuple[str, dict[str, str], dict[s
     return name, colors, hypr
 
 
-def render_quickshell_theme(c: dict[str, str]) -> str:
+def render_quickshell_theme(c: dict[str, str], h: dict[str, int | float | str]) -> str:
+    radius_island = max(0, min(20, int(h["rounding"])))
+    radius_pill = max(2, min(14, round(int(h["rounding"]) * 0.75)))
     return f"""pragma Singleton
 import QtQuick
 
@@ -130,8 +132,8 @@ QtObject {{
     readonly property int fontSizeIcon: 16
     readonly property int fontSizeSmall: 12
 
-    readonly property int radiusIsland: 12
-    readonly property int radiusPill: 8
+    readonly property int radiusIsland: {radius_island}
+    readonly property int radiusPill: {radius_pill}
 
     readonly property int animFast: 140
     readonly property int animSpring: 240
@@ -220,7 +222,7 @@ void main() {{
 def render_agy_theme(name: str, c: dict[str, str]) -> str:
     payload = {
         "name": name,
-        "base": "tokyo night",
+        "base": "dark",
         "light": False,
         "paintScreen": False,
         "cursor": c["mint"],
@@ -519,7 +521,7 @@ def render_powermenu(c: dict[str, str]) -> str:
 def build_all(check: bool = False, reload_wm: bool = False) -> int:
     name, c, h = load_palette()
     targets: list[tuple[Path, str]] = [
-        (RIG_ROOT / "workspaces/personal/dotfiles/quickshell/Theme.qml", render_quickshell_theme(c)),
+        (RIG_ROOT / "workspaces/personal/dotfiles/quickshell/Theme.qml", render_quickshell_theme(c, h)),
         (RIG_ROOT / "workspaces/personal/dotfiles/quickshell/shaders/aurora.frag", render_aurora_frag(c)),
         (RIG_ROOT / "configs/gemini/themes/aurora-slate.json", render_agy_theme(name, c)),
         (RIG_ROOT / "configs/helix/themes/aurora_slate.toml", render_helix_theme(c)),

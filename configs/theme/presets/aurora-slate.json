@@ -1,5 +1,6 @@
 {
   "name": "Aurora Slate",
+  "wallpaper_dir": "atomdark",
   "colors": {
     "bg": "#0e141b",
     "bg_line": "#141d29",

@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 THEME_DIR = Path(__file__).resolve().parents[1] / "theme"
@@ -15,8 +16,11 @@ PRESETS_DIR = THEME_DIR / "presets"
 PALETTE_PATH = THEME_DIR / "palette.json"
 BUILD_SCRIPT = THEME_DIR / "build_theme.py"
 PICKER_BIN = THEME_DIR / "picker.py"
+WALLPAPER_BIN = Path(__file__).resolve().parent / "wallpaper-rotate"
+CYCLE_STATE_PATH = Path.home() / ".local" / "state" / "rig" / "theme-cycle.json"
 
 DEFAULT_PRESET = "aurora-slate"
+DEFAULT_CYCLE_INTERVAL_SEC = 3600
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
@@ -80,23 +84,63 @@ def run_build(reload_wm: bool = True, check: bool = False) -> int:
     return subprocess.run(cmd, check=False).returncode
 
 
-def cmd_list() -> int:
+def apply_wallpaper_dir(wallpaper_dir: str) -> None:
+    folder = (wallpaper_dir or "").strip()
+    if not folder or not WALLPAPER_BIN.is_file():
+        return
+    subprocess.run(
+        [sys.executable, str(WALLPAPER_BIN), "folder", folder],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def cmd_list(as_json: bool = False) -> int:
     presets = list_presets()
+    active = active_colors_snapshot()
+    if as_json:
+        payload = []
+        for slug, data in presets:
+            c = data.get("colors", {})
+            h = data.get("hypr", {})
+            payload.append(
+                {
+                    "slug": slug,
+                    "name": data.get("name", slug),
+                    "active": is_active_preset(data, active),
+                    "wallpaperDir": str(data.get("wallpaper_dir") or ""),
+                    "swatches": [
+                        c.get("bg", "#0e141b"),
+                        c.get("lock_violet", c.get("violet", "#5c45a8")),
+                        c.get("aurora_start", c.get("cyan", "#33ccff")),
+                        c.get("aurora_end", c.get("mint", "#00ff99")),
+                    ],
+                    "accent": c.get("cyan", "#33ccff"),
+                    "rounding": h.get("rounding", 10),
+                    "gapsIn": h.get("gaps_in", 10),
+                    "gapsOut": h.get("gaps_out", 20),
+                }
+            )
+        print(json.dumps(payload))
+        return 0
+
     if not presets:
         print(f"No presets found in {PRESETS_DIR}")
         return 1
-    active = active_colors_snapshot()
     print()
     for idx, (slug, data) in enumerate(presets, 1):
         label = data.get("name", slug)
+        wp = str(data.get("wallpaper_dir") or "")
+        wp_note = f"  \033[2m[{wp}]\033[0m" if wp else ""
         mark = "\033[1;32m*\033[0m" if is_active_preset(data, active) else " "
         bar = _gradient_bar(data.get("colors", {}))
-        print(f"  {mark} {idx}. {bar}  {slug:<18} \033[2m{label}\033[0m")
+        print(f"  {mark} {idx}. {bar}  {slug:<18} \033[2m{label}\033[0m{wp_note}")
     print()
     return 0
 
 
-def cmd_use(slug: str) -> int:
+def cmd_use(slug: str, no_wallpaper: bool = False) -> int:
     target = PRESETS_DIR / f"{slug}.json"
     if not target.is_file():
         print(f"Preset not found: {slug}", file=sys.stderr)
@@ -106,6 +150,8 @@ def cmd_use(slug: str) -> int:
     PALETTE_PATH.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     rc = run_build(reload_wm=True)
     if rc == 0:
+        if not no_wallpaper:
+            apply_wallpaper_dir(str(data.get("wallpaper_dir") or ""))
         print(f"Active preset: {data.get('name', slug)} ({slug})")
     return rc
 
@@ -124,6 +170,21 @@ def cmd_save(slug: str) -> int:
     return 0
 
 
+def cmd_wallpaper(slug: str, folder: str) -> int:
+    target = PRESETS_DIR / f"{slug}.json"
+    if not target.is_file():
+        print(f"Preset not found: {slug}", file=sys.stderr)
+        return 1
+    data = json.loads(target.read_text(encoding="utf-8"))
+    data["wallpaper_dir"] = folder.strip()
+    target.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    if is_active_preset(data, active_colors_snapshot()):
+        PALETTE_PATH.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        apply_wallpaper_dir(data["wallpaper_dir"])
+    print(f"Set wallpaper_dir for {slug}: {data['wallpaper_dir'] or '(none)'}")
+    return 0
+
+
 def cmd_rm(slug: str, force: bool = False) -> int:
     if slug == DEFAULT_PRESET and not force:
         print(f"Refusing to remove default preset '{DEFAULT_PRESET}' (pass --force to override)", file=sys.stderr)
@@ -134,6 +195,79 @@ def cmd_rm(slug: str, force: bool = False) -> int:
         return 1
     target.unlink()
     print(f"Removed preset: {slug}")
+    return 0
+
+
+def load_cycle_state() -> dict:
+    if CYCLE_STATE_PATH.is_file():
+        try:
+            data = json.loads(CYCLE_STATE_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {
+                    "enabled": bool(data.get("enabled", False)),
+                    "intervalSec": int(data.get("intervalSec", DEFAULT_CYCLE_INTERVAL_SEC)),
+                    "lastCycled": float(data.get("lastCycled", 0.0)),
+                }
+        except (OSError, ValueError, TypeError):
+            pass
+    return {"enabled": False, "intervalSec": DEFAULT_CYCLE_INTERVAL_SEC, "lastCycled": 0.0}
+
+
+def save_cycle_state(state: dict) -> None:
+    CYCLE_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CYCLE_STATE_PATH.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+
+def cmd_next() -> int:
+    presets = list_presets()
+    if not presets:
+        print("No presets found", file=sys.stderr)
+        return 1
+    active = active_colors_snapshot()
+    cur_idx = -1
+    for i, (_slug, data) in enumerate(presets):
+        if is_active_preset(data, active):
+            cur_idx = i
+            break
+    next_slug = presets[(cur_idx + 1) % len(presets)][0]
+    rc = cmd_use(next_slug)
+    if rc == 0:
+        st = load_cycle_state()
+        st["lastCycled"] = time.time()
+        save_cycle_state(st)
+    return rc
+
+
+def cmd_cycle(action: str, as_json: bool = False, interval_min: int | None = None) -> int:
+    st = load_cycle_state()
+    if action == "toggle":
+        st["enabled"] = not st["enabled"]
+        if st["enabled"]:
+            st["lastCycled"] = time.time()
+        save_cycle_state(st)
+    elif action == "on":
+        st["enabled"] = True
+        st["lastCycled"] = time.time()
+        save_cycle_state(st)
+    elif action == "off":
+        st["enabled"] = False
+        save_cycle_state(st)
+    elif action == "interval" and interval_min is not None:
+        st["intervalSec"] = max(60, int(interval_min) * 60)
+        save_cycle_state(st)
+    elif action == "tick":
+        if not st["enabled"]:
+            return 0
+        if time.time() - st["lastCycled"] < st["intervalSec"]:
+            return 0
+        return cmd_next()
+
+    if as_json:
+        print(json.dumps(st))
+    else:
+        hrs = st["intervalSec"] // 60
+        label = "ON" if st["enabled"] else "OFF"
+        print(f"Theme cycling: {label} (every {hrs}m)")
     return 0
 
 
@@ -161,7 +295,6 @@ def cmd_interactive() -> int:
         idx = int(choice) - 1
         if 0 <= idx < len(presets):
             return cmd_use(presets[idx][0])
-    # Allow typing preset slug directly
     return cmd_use(choice)
 
 
@@ -169,17 +302,30 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Manage Aurora Slate theme presets")
     sub = parser.add_subparsers(dest="command")
 
-    sub.add_parser("list", help="List available presets with swatch previews")
+    p_list = sub.add_parser("list", help="List available presets with swatch previews")
+    p_list.add_argument("--json", action="store_true", help="Emit JSON for Quickshell")
 
     p_use = sub.add_parser("use", help="Activate a preset across all apps")
     p_use.add_argument("name", help="Preset slug (e.g. amethyst-dusk)")
+    p_use.add_argument("--no-wallpaper", action="store_true", help="Skip switching wallpaper folder")
 
     p_save = sub.add_parser("save", help="Save current palette.json as a preset")
     p_save.add_argument("name", help="New preset slug")
 
+    p_wp = sub.add_parser("wallpaper", help="Set the wallpaper folder tied to a preset")
+    p_wp.add_argument("name", help="Preset slug")
+    p_wp.add_argument("folder", help="Folder name under ~/Pictures/wallpapers, 'all', path, or '' to clear")
+
     p_rm = sub.add_parser("rm", help="Delete a preset")
     p_rm.add_argument("name", help="Preset slug")
     p_rm.add_argument("--force", action="store_true", help="Allow deleting default preset")
+
+    sub.add_parser("next", help="Cycle immediately to the next preset")
+
+    p_cycle = sub.add_parser("cycle", help="Control automatic theme cycling (off by default, 60m interval)")
+    p_cycle.add_argument("action", choices=["status", "toggle", "on", "off", "tick", "interval"])
+    p_cycle.add_argument("minutes", nargs="?", type=int, help="Interval in minutes (for 'interval')")
+    p_cycle.add_argument("--json", action="store_true", help="Emit JSON status")
 
     sub.add_parser("gui", help="Open floating GTK4 color wheel picker")
     sub.add_parser("check", help="Check if generated theme files are in sync")
@@ -188,13 +334,19 @@ def main() -> int:
     if args.command is None:
         return cmd_interactive()
     if args.command == "list":
-        return cmd_list()
+        return cmd_list(as_json=args.json)
     if args.command == "use":
-        return cmd_use(args.name)
+        return cmd_use(args.name, no_wallpaper=args.no_wallpaper)
     if args.command == "save":
         return cmd_save(args.name)
+    if args.command == "wallpaper":
+        return cmd_wallpaper(args.name, args.folder)
     if args.command == "rm":
         return cmd_rm(args.name, force=args.force)
+    if args.command == "next":
+        return cmd_next()
+    if args.command == "cycle":
+        return cmd_cycle(args.action, as_json=args.json, interval_min=args.minutes)
     if args.command == "gui":
         return cmd_gui()
     if args.command == "check":

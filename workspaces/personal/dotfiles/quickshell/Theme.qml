@@ -25,6 +25,13 @@ QtObject {
     readonly property color coral: "#f7768e"
     readonly property color violet: "#d48ec2"
 
+    readonly property color lockBgTop: "#0f0b0a"
+    readonly property color lockBgBot: "#1b100f"
+    readonly property color lockViolet: "#6e2e4f"
+    readonly property color lockBlue: "#9c3d4f"
+    readonly property color lockCyan: "#d96e43"
+    readonly property color lockMint: "#e8a84a"
+
     readonly property color cyanTintBg: "#20f59e6b"
     readonly property color cyanTintBorder: "#55f59e6b"
     readonly property color violetTintBg: "#22d48ec2"

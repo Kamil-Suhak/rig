@@ -8,6 +8,12 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float uTime;
     float uAspect;
+    vec4 uBgTop;
+    vec4 uBgBot;
+    vec4 uViolet;
+    vec4 uBlue;
+    vec4 uCyan;
+    vec4 uMint;
 };
 
 // Interleaved gradient noise for banding-free 8-bit output
@@ -19,9 +25,9 @@ void main() {
     vec2 uv = qt_TexCoord0;
     float t = uTime;
 
-    // Deep Aurora Slate midnight base (generated from configs/theme/palette.json)
-    vec3 bgTop = vec3(0.059, 0.043, 0.039);
-    vec3 bgBot = vec3(0.106, 0.063, 0.059);
+    // Deep midnight base (driven live from Theme.lockBgTop / Theme.lockBgBot)
+    vec3 bgTop = uBgTop.rgb;
+    vec3 bgBot = uBgBot.rgb;
     vec3 col = mix(bgTop, bgBot, uv.y);
 
     // Organic flowing wave bounds (traveling left -> right)
@@ -37,14 +43,14 @@ void main() {
     float bandMask = smoothstep(topWave - 0.012, topWave + 0.012, uv.y)
                    * (1.0 - smoothstep(botWave - 0.012, botWave + 0.012, uv.y));
 
-    // Flowing Aurora Slate gradient inside the curtain
+    // Flowing gradient inside the curtain (driven live from Theme.lock* uniforms)
     float flow = uv.x * 1.15 - t * 0.12 + 0.14 * sin(uv.y * 3.2 + t * 0.45);
     float p = fract(flow);
 
-    vec3 cViolet = vec3(0.431, 0.180, 0.310);
-    vec3 cBlue   = vec3(0.612, 0.239, 0.310);
-    vec3 cCyan   = vec3(0.851, 0.431, 0.263);
-    vec3 cMint   = vec3(0.910, 0.659, 0.290);
+    vec3 cViolet = uViolet.rgb;
+    vec3 cBlue   = uBlue.rgb;
+    vec3 cCyan   = uCyan.rgb;
+    vec3 cMint   = uMint.rgb;
 
     vec3 waveCol;
     if (p < 0.25) {

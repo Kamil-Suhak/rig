@@ -31,12 +31,18 @@ Item {
         onTriggered: root.failed = false
     }
 
-    // GPU fragment shader Aurora Slate waves (float32 + IGN dither, vsync-locked via FrameAnimation)
+    // GPU fragment shader Aurora waves (colors bound live from Theme.qml uniforms — no .qsb cache lag)
     ShaderEffect {
         id: auroraBg
         anchors.fill: parent
         property real uTime: 0
         property real uAspect: width / Math.max(1, height)
+        property color uBgTop: Theme.lockBgTop
+        property color uBgBot: Theme.lockBgBot
+        property color uViolet: Theme.lockViolet
+        property color uBlue: Theme.lockBlue
+        property color uCyan: Theme.lockCyan
+        property color uMint: Theme.lockMint
         fragmentShader: "../shaders/aurora.frag.qsb"
 
         opacity: root.showContent ? 1.0 : 0.0

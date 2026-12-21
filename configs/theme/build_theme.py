@@ -106,6 +106,13 @@ QtObject {{
     readonly property color coral: "{c['coral']}"
     readonly property color violet: "{c['violet']}"
 
+    readonly property color lockBgTop: "{c['lock_bg_top']}"
+    readonly property color lockBgBot: "{c['lock_bg_bot']}"
+    readonly property color lockViolet: "{c['lock_violet']}"
+    readonly property color lockBlue: "{c['lock_blue']}"
+    readonly property color lockCyan: "{c['lock_cyan']}"
+    readonly property color lockMint: "{c['lock_mint']}"
+
     readonly property color cyanTintBg: "{with_alpha_prefix(c['cyan'], '20')}"
     readonly property color cyanTintBorder: "{with_alpha_prefix(c['cyan'], '55')}"
     readonly property color violetTintBg: "{with_alpha_prefix(c['violet'], '22')}"
@@ -141,31 +148,37 @@ QtObject {{
 """
 
 
-def render_aurora_frag(c: dict[str, str]) -> str:
-    return f"""#version 440
+def render_aurora_frag(_c: dict[str, str]) -> str:
+    return """#version 440
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 
-layout(std140, binding = 0) uniform buf {{
+layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     float uTime;
     float uAspect;
-}};
+    vec4 uBgTop;
+    vec4 uBgBot;
+    vec4 uViolet;
+    vec4 uBlue;
+    vec4 uCyan;
+    vec4 uMint;
+};
 
 // Interleaved gradient noise for banding-free 8-bit output
-float ign(vec2 p) {{
+float ign(vec2 p) {
     return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
-}}
+}
 
-void main() {{
+void main() {
     vec2 uv = qt_TexCoord0;
     float t = uTime;
 
-    // Deep Aurora Slate midnight base (generated from configs/theme/palette.json)
-    vec3 bgTop = {hex_to_vec3(c['lock_bg_top'])};
-    vec3 bgBot = {hex_to_vec3(c['lock_bg_bot'])};
+    // Deep midnight base (driven live from Theme.lockBgTop / Theme.lockBgBot)
+    vec3 bgTop = uBgTop.rgb;
+    vec3 bgBot = uBgBot.rgb;
     vec3 col = mix(bgTop, bgBot, uv.y);
 
     // Organic flowing wave bounds (traveling left -> right)
@@ -181,25 +194,25 @@ void main() {{
     float bandMask = smoothstep(topWave - 0.012, topWave + 0.012, uv.y)
                    * (1.0 - smoothstep(botWave - 0.012, botWave + 0.012, uv.y));
 
-    // Flowing Aurora Slate gradient inside the curtain
+    // Flowing gradient inside the curtain (driven live from Theme.lock* uniforms)
     float flow = uv.x * 1.15 - t * 0.12 + 0.14 * sin(uv.y * 3.2 + t * 0.45);
     float p = fract(flow);
 
-    vec3 cViolet = {hex_to_vec3(c['lock_violet'])};
-    vec3 cBlue   = {hex_to_vec3(c['lock_blue'])};
-    vec3 cCyan   = {hex_to_vec3(c['lock_cyan'])};
-    vec3 cMint   = {hex_to_vec3(c['lock_mint'])};
+    vec3 cViolet = uViolet.rgb;
+    vec3 cBlue   = uBlue.rgb;
+    vec3 cCyan   = uCyan.rgb;
+    vec3 cMint   = uMint.rgb;
 
     vec3 waveCol;
-    if (p < 0.25) {{
+    if (p < 0.25) {
         waveCol = mix(cViolet, cBlue, smoothstep(0.0, 0.25, p));
-    }} else if (p < 0.50) {{
+    } else if (p < 0.50) {
         waveCol = mix(cBlue, cCyan, smoothstep(0.25, 0.50, p));
-    }} else if (p < 0.75) {{
+    } else if (p < 0.75) {
         waveCol = mix(cCyan, cMint, smoothstep(0.50, 0.75, p));
-    }} else {{
+    } else {
         waveCol = mix(cMint, cViolet, smoothstep(0.75, 1.0, p));
-    }}
+    }
 
     // Subtle secondary dark veil along top & bottom
     float topVeil = 1.0 - 0.36 * (1.0 - smoothstep(topWave, topWave + 0.08, uv.y));
@@ -215,7 +228,7 @@ void main() {{
     col += (ign(gl_FragCoord.xy) - 0.5) / 255.0;
 
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0) * qt_Opacity;
-}}
+}
 """
 
 

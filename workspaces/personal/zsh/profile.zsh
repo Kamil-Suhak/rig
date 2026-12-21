@@ -1,7 +1,7 @@
 # Personal workspace Zsh profile overrides (Arch Linux)
 
-export EDITOR=micro
-export VISUAL=micro
+export EDITOR=helix
+export VISUAL=helix
 
 _rig_prepend_path "$HOME/.pub-cache/bin"
 _rig_prepend_path "$HOME/fvm/default/bin"

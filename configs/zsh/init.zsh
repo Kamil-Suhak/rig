@@ -187,7 +187,7 @@ alias hx='helix'
 
 # @cmd: rigedit — Open local, workspace, or shared Zsh profile in $EDITOR
 rigedit() {
-    local editor="${VISUAL:-${EDITOR:-micro}}"
+    local editor="${VISUAL:-${EDITOR:-helix}}"
     local target=""
     local arg="${1:-local}"
     case "$arg" in

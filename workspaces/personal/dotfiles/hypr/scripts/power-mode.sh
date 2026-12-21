@@ -200,17 +200,44 @@ gateway_ok() {
   [[ -n "$gw" ]] && ping_host "$gw"
 }
 
+record_incident() {
+  local reason="$1"
+  local log_file="${HOME}/.local/state/rig/watchdog-incidents.log"
+  mkdir -p "${HOME}/.local/state/rig"
+  {
+    echo "=== $(date --iso-8601=seconds) | ${reason} ==="
+    ip -br addr 2>/dev/null || true
+    iw dev wlan0 link 2>/dev/null | head -n 6 || true
+    tailscale status --peers=false 2>/dev/null | head -n 3 || true
+    systemctl --user show -p MainPID,ActiveState,SubState,ActiveEnterTimestamp antigravity-cli-daemon.service 2>/dev/null | tr '\n' ' ' || true
+    echo ""
+  } >> "$log_file" 2>/dev/null || true
+}
+
 check_services() {
   if systemctl --user is-active --quiet "$HANGAR_UNIT" 2>/dev/null; then
     if ! curl -sf --max-time 3 http://127.0.0.1:7070/api/health >/dev/null 2>&1; then
       echo "[watchdog] ${HANGAR_UNIT} health check failed — restarting"
+      record_incident "${HANGAR_UNIT} health check failed"
       systemctl --user restart "$HANGAR_UNIT" >/dev/null 2>&1 || echo "[watchdog] Failed to restart ${HANGAR_UNIT}"
     fi
   fi
   if ! systemctl --user is-active --quiet antigravity-cli-daemon.service 2>/dev/null; then
     if command -v agy >/dev/null 2>&1; then
       echo "[watchdog] antigravity-cli-daemon.service inactive — starting"
+      record_incident "antigravity-cli-daemon.service inactive"
       agy remote-control start >/dev/null 2>&1 || echo "[watchdog] Failed to start antigravity-cli-daemon.service"
+    fi
+  elif command -v agy >/dev/null 2>&1; then
+    local rc=0 out=""
+    out="$(timeout 10 agy remote-control status 2>&1)" || rc=$?
+    if (( rc == 124 )); then
+      echo "[watchdog] agy remote-control status timed out (10s) — daemon hung; logging & restarting"
+      record_incident "agy remote-control status hung (timeout 10s)"
+      systemctl --user restart antigravity-cli-daemon.service >/dev/null 2>&1 || echo "[watchdog] Failed to restart antigravity-cli-daemon.service"
+    elif (( rc != 0 )); then
+      echo "[watchdog] agy remote-control status failed (rc=${rc}): ${out}"
+      record_incident "agy remote-control status failed rc=${rc}"
     fi
   fi
 }
@@ -299,6 +326,7 @@ cmd_watchdog() {
   # Step 1: Soft disconnect/reconnect
   if [[ -n "$iface" ]]; then
     echo "[watchdog] Gateway unreachable — soft reconnect on ${iface}"
+    record_incident "gateway unreachable (soft reconnect)"
     nmcli device disconnect "$iface" >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli device disconnect ${iface}"
     sleep 2
     nmcli device connect "$iface" >/dev/null 2>&1 || echo "[watchdog] Failed: nmcli device connect ${iface}"

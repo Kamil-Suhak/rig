@@ -673,6 +673,14 @@ def build_all(check: bool = False, reload_wm: bool = False) -> int:
     if reload_wm and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         subprocess.run(["hyprctl", "reload"], check=False, stdout=subprocess.DEVNULL)
         print("Reloaded Hyprland.")
+        res = subprocess.run(
+            ["pkill", "-SIGUSR2", "-x", "ghostty"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if res.returncode == 0:
+            print("Reloaded Ghostty.")
 
     return 0
 

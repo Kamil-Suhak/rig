@@ -1247,7 +1247,8 @@ Scope {
     readonly property int panelWidth: {
         if (activeMode === "vs") return 540
         if (activeMode === "ask" || activeMode === "shell" || activeMode === "math" || activeMode === "brief" || activeMode === "grab" || activeMode === "gg") return 680
-        if (activeMode === "agy" || activeMode === "cb" || activeMode === "ws" || activeMode === "win" || activeMode === "detect") return 640
+        if (activeMode === "cb") return cbTabIdx === 0 ? 920 : 640
+        if (activeMode === "agy" || activeMode === "ws" || activeMode === "win" || activeMode === "detect") return 640
         return 580
     }
 
@@ -1280,8 +1281,8 @@ Scope {
         }
         if (activeMode === "cb") {
             if (cbTabIdx === 0) {
-                var cbRows = Math.ceil(Math.max(1, items.length) / 3)
-                return Math.min(460, 56 + cbRows * 124)
+                var cbRows = Math.ceil(Math.max(1, items.length) / 2)
+                return Math.min(620, 62 + cbRows * 260)
             }
             return Math.min(380, 56 + Math.max(1, items.length) * 38)
         }
@@ -1841,41 +1842,22 @@ Scope {
                         radius: Theme.radiusPill
                         color: Theme.bgElevated
                         border.width: 1
-                        border.color: {
-                            if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return Theme.accent(dockScope.detectedInfo.accent)
-                            if (dockScope.activeMode === "vs" || dockScope.activeMode === "ask" || dockScope.activeMode === "math" || dockScope.activeMode === "grab") return Theme.cyan
-                            if (dockScope.activeMode === "cb" || dockScope.activeMode === "note" || dockScope.activeMode === "brief") return Theme.mint
-                            if (dockScope.activeMode === "agy" || dockScope.activeMode === "theme") return Theme.violet
-                            if (dockScope.activeMode === "ws" || dockScope.activeMode === "win" || dockScope.activeMode === "shell") return Theme.amber
-                            return Theme.borderSubtle
-                        }
+                        border.color: (dockScope.activeMode === "detect" && dockScope.detectedInfo)
+                            ? Theme.accent(dockScope.detectedInfo.accent)
+                            : Theme.borderSubtle
 
                         Text {
                             id: modeBadgeLbl
                             anchors.centerIn: parent
-                            text: {
-                                if (dockScope.activeMode === "detect" && dockScope.detectedInfo) return dockScope.detectedInfo.badge
-                                if (dockScope.activeMode === "grab") return "󰩭 grab"
-                                if (dockScope.activeMode === "vs") return "󰨞 vs"
-                                if (dockScope.activeMode === "cb") return "󰅌 clipboard"
-                                if (dockScope.activeMode === "agy") return "󰚩 agy"
-                                if (dockScope.activeMode === "ask") return "󰭹 ask"
-                                if (dockScope.activeMode === "math") return "󰃬 math"
-                                if (dockScope.activeMode === "brief") return "󰖟 brief"
-                                if (dockScope.activeMode === "gg") return "󰊭 gg"
-                                if (dockScope.activeMode === "win") return "󰖲 win"
-                                if (dockScope.activeMode === "shell") return "󰆍 sh"
-                                if (dockScope.activeMode === "ws") return "󰉋 ws"
-                                if (dockScope.activeMode === "note") return "󰠮 note"
-                                if (dockScope.activeMode === "theme") return "󰏘 theme"
-                                if (dockScope.activeMode === "apps") return "# app"
-                                if (dockScope.activeMode === "calc") return "= math"
-                                return "󰘳 cmd"
-                            }
+                            text: (dockScope.activeMode === "detect" && dockScope.detectedInfo)
+                                ? dockScope.detectedInfo.badge
+                                : "󰘳 cmd"
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                             font.bold: true
-                            color: (dockScope.activeMode === "detect" && dockScope.detectedInfo) ? Theme.accent(dockScope.detectedInfo.accent) : Theme.cyan
+                            color: (dockScope.activeMode === "detect" && dockScope.detectedInfo)
+                                ? Theme.accent(dockScope.detectedInfo.accent)
+                                : Theme.textPrimary
                         }
                     }
 
@@ -1902,19 +1884,19 @@ Scope {
                         Keys.onUpPressed: {
                             var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
                             var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
-                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : ((isCbGrid || isWpGrid) ? 3 : 1)
+                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : (isCbGrid ? 2 : (isWpGrid ? 3 : 1))
                             dockScope.selectedIndex = Math.max(0, dockScope.selectedIndex - step)
                         }
                         Keys.onDownPressed: {
                             var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
                             var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
-                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : ((isCbGrid || isWpGrid) ? 3 : 1)
+                            var step = dockScope.activeMode === "vs" ? dockScope.tileColumns : (isCbGrid ? 2 : (isWpGrid ? 3 : 1))
                             dockScope.selectedIndex = Math.min(Math.max(0, dockScope.items.length - 1), dockScope.selectedIndex + step)
                         }
                         Keys.onLeftPressed: (ev) => {
                             var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
                             var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
-                            if ((dockScope.activeMode === "vs" || isCbGrid || isWpGrid) && dockInput.cursorPosition === dockInput.text.length && dockScope.activeFilter === "") {
+                            if ((isCbGrid || isWpGrid) && dockScope.activeFilter === "") {
                                 dockScope.selectedIndex = Math.max(0, dockScope.selectedIndex - 1)
                                 ev.accepted = true
                             } else if (dockScope.activeMode === "vs" && dockInput.cursorPosition === 0) {
@@ -1925,7 +1907,10 @@ Scope {
                         Keys.onRightPressed: (ev) => {
                             var isCbGrid = dockScope.activeMode === "cb" && dockScope.cbTabIdx === 0
                             var isWpGrid = dockScope.activeMode === "theme" && dockScope.themeTabIdx === 1
-                            if ((dockScope.activeMode === "vs" || isCbGrid || isWpGrid) && dockInput.cursorPosition === dockInput.text.length) {
+                            if ((isCbGrid || isWpGrid) && dockScope.activeFilter === "") {
+                                dockScope.selectedIndex = Math.min(Math.max(0, dockScope.items.length - 1), dockScope.selectedIndex + 1)
+                                ev.accepted = true
+                            } else if (dockScope.activeMode === "vs" && dockInput.cursorPosition === dockInput.text.length) {
                                 dockScope.selectedIndex = Math.min(Math.max(0, dockScope.items.length - 1), dockScope.selectedIndex + 1)
                                 ev.accepted = true
                             }

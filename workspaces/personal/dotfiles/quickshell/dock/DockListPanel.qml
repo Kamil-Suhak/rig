@@ -867,8 +867,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        cellWidth: Math.floor(width / 3)
-        cellHeight: 120
+        cellWidth: Math.floor(width / 2)
+        cellHeight: 260
         model: dock.activeMode === "cb" && dock.cbTabIdx === 0 ? dock.items : []
         currentIndex: dock.selectedIndex
         onCurrentIndexChanged: positionViewAtIndex(currentIndex, GridView.Contain)
@@ -892,7 +892,7 @@ ColumnLayout {
                 Image {
                     anchors.fill: parent
                     source: modelData.thumb || ""
-                    sourceSize: Qt.size(400, 240)
+                    sourceSize: Qt.size(800, 480)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }

@@ -10,13 +10,136 @@ Scope {
     id: ovScope
 
     property bool open: false
+    property int selectedIndex: 0
+    property var mruWsIds: []
+    property var cycleOrder: []
+
+    function recordWorkspace(wsId) {
+        if (!wsId || wsId <= 0) return
+        var next = [wsId]
+        for (var i = 0; i < ovScope.mruWsIds.length; i++) {
+            if (ovScope.mruWsIds[i] !== wsId) next.push(ovScope.mruWsIds[i])
+        }
+        ovScope.mruWsIds = next
+    }
+
+    Connections {
+        target: Hyprland
+        function onFocusedWorkspaceChanged() {
+            var ws = Hyprland.focusedWorkspace
+            if (ws && ws.id > 0) ovScope.recordWorkspace(ws.id)
+        }
+    }
+
+    Component.onCompleted: {
+        var ws = Hyprland.focusedWorkspace
+        if (ws && ws.id > 0) ovScope.recordWorkspace(ws.id)
+    }
+
+    function compareWsNumeric(a, b) {
+        if (a === 9) return 1
+        if (b === 9) return -1
+        return a - b
+    }
+
+    function switchWorkspace(wsId) {
+        if (Hyprland.usingLua) Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsId + " })")
+        else Hyprland.dispatch("workspace " + wsId)
+    }
+
+    function cycleNumeric(dir) {
+        var wsRaw = Hyprland.workspaces ? Hyprland.workspaces.values : []
+        var ids = []
+        for (var i = 0; i < wsRaw.length; i++) {
+            var ws = wsRaw[i]
+            if (ws && ws.id > 0) ids.push(ws.id)
+        }
+        if (ids.length === 0) return
+        ids.sort(ovScope.compareWsNumeric)
+        var focused = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1
+        var idx = ids.indexOf(focused)
+        if (idx === -1) idx = 0
+        var target = ids[(idx + dir + ids.length) % ids.length]
+        ovScope.switchWorkspace(target)
+    }
+
+    function buildMruOrder() {
+        var wsRaw = Hyprland.workspaces ? Hyprland.workspaces.values : []
+        var liveIds = []
+        for (var i = 0; i < wsRaw.length; i++) {
+            var ws = wsRaw[i]
+            if (ws && ws.id > 0) liveIds.push(ws.id)
+        }
+        liveIds.sort(ovScope.compareWsNumeric)
+        var activeId = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1
+        var ordered = []
+        var seen = {}
+        for (var j = 0; j < ovScope.mruWsIds.length; j++) {
+            var id = ovScope.mruWsIds[j]
+            if (id !== activeId && liveIds.indexOf(id) !== -1 && !seen[id]) {
+                ordered.push(id)
+                seen[id] = true
+            }
+        }
+        for (var k = 0; k < liveIds.length; k++) {
+            var lk = liveIds[k]
+            if (lk !== activeId && !seen[lk]) {
+                ordered.push(lk)
+                seen[lk] = true
+            }
+        }
+        if (activeId > 0 && liveIds.indexOf(activeId) !== -1) ordered.push(activeId)
+        return ordered
+    }
+
+    function step(dir) {
+        if (!ovScope.open) {
+            ovScope.cycleOrder = ovScope.buildMruOrder()
+            if (ovScope.cycleOrder.length === 0) return
+            ovScope.selectedIndex = dir < 0 ? ovScope.cycleOrder.length - 1 : 0
+            ovScope.open = true
+            Qt.callLater(function() { if (ovScope.open) focusCatcher.forceActiveFocus() })
+            return
+        }
+        var len = ovScope.workspacesList.length
+        if (len === 0) {
+            ovScope.open = false
+            return
+        }
+        ovScope.selectedIndex = (ovScope.selectedIndex + dir + len) % len
+    }
+
+    function commit() {
+        var list = ovScope.workspacesList
+        var idx = ovScope.selectedIndex
+        ovScope.open = false
+        if (idx >= 0 && idx < list.length) {
+            ovScope.switchWorkspace(list[idx].id)
+        }
+    }
+
+    onOpenChanged: {
+        if (open) {
+            Qt.callLater(function() { if (ovScope.open) focusCatcher.forceActiveFocus() })
+        }
+    }
 
     IpcHandler {
         target: "overview"
         function toggle(): void {
-            ovScope.open = !ovScope.open
-            if (ovScope.open) focusCatcher.forceActiveFocus()
+            if (!ovScope.open) {
+                ovScope.cycleOrder = ovScope.buildMruOrder()
+                ovScope.selectedIndex = 0
+                ovScope.open = true
+            } else {
+                ovScope.open = false
+            }
         }
+        function next(): void { ovScope.step(1) }
+        function prev(): void { ovScope.step(-1) }
+        function commit(): void { ovScope.commit() }
+        function cycleNext(): void { ovScope.cycleNumeric(1) }
+        function cyclePrev(): void { ovScope.cycleNumeric(-1) }
     }
 
     readonly property var workspacesList: {
@@ -42,7 +165,15 @@ Scope {
                 previewWin: wsWins.length > 0 ? wsWins[0] : null
             })
         }
-        out.sort(function(a, b) { return a.id - b.id })
+        var order = ovScope.cycleOrder || []
+        out.sort(function(a, b) {
+            var ia = order.indexOf(a.id)
+            var ib = order.indexOf(b.id)
+            if (ia !== -1 && ib !== -1) return ia - ib
+            if (ia !== -1) return -1
+            if (ib !== -1) return 1
+            return ovScope.compareWsNumeric(a.id, b.id)
+        })
         return out
     }
 
@@ -62,7 +193,24 @@ Scope {
             id: focusCatcher
             anchors.fill: parent
             focus: true
+            Keys.onTabPressed: (ev) => {
+                ovScope.step((ev.modifiers & Qt.ShiftModifier) ? -1 : 1)
+                ev.accepted = true
+            }
+            Keys.onBacktabPressed: (ev) => {
+                ovScope.step(-1)
+                ev.accepted = true
+            }
+            Keys.onRightPressed: ovScope.step(1)
+            Keys.onLeftPressed: ovScope.step(-1)
+            Keys.onReturnPressed: ovScope.commit()
+            Keys.onEnterPressed: ovScope.commit()
             Keys.onEscapePressed: ovScope.open = false
+            Keys.onReleased: (ev) => {
+                if (ev.key === Qt.Key_Super_L || ev.key === Qt.Key_Super_R || ev.key === Qt.Key_Meta) {
+                    ovScope.commit()
+                }
+            }
         }
 
         MouseArea {
@@ -109,11 +257,14 @@ Scope {
                     model: ovScope.workspacesList
                     delegate: GlassSurface {
                         required property var modelData
+                        required property int index
+                        readonly property bool isSelected: index === ovScope.selectedIndex
                         Layout.fillWidth: true
                         Layout.preferredWidth: 270
                         Layout.preferredHeight: 204
                         clip: true
-                        auroraBorder: tileMouse.containsMouse || modelData.active
+                        auroraBorder: isSelected || tileMouse.containsMouse
+                        opacity: (isSelected || tileMouse.containsMouse) ? 1.0 : 0.78
                         radius: Theme.radiusIsland
 
                         ColumnLayout {
@@ -129,15 +280,15 @@ Scope {
                                     implicitWidth: wsBadge.implicitWidth + 12
                                     implicitHeight: 22
                                     radius: 6
-                                    color: modelData.active ? Theme.cyan : Theme.bgHover
+                                    color: isSelected ? Theme.cyan : (modelData.active ? Theme.bgElevated : Theme.bgHover)
                                     Text {
                                         id: wsBadge
                                         anchors.centerIn: parent
-                                        text: "ws " + modelData.id
+                                        text: modelData.id === 9 ? "\uf109" : ("ws " + modelData.id)
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: modelData.active ? Theme.bgDeep : Theme.cyan
+                                        color: isSelected ? Theme.bgDeep : Theme.cyan
                                     }
                                 }
 
@@ -237,9 +388,7 @@ Scope {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: (mouse) => {
                                 mouse.accepted = true
-                                var wsId = modelData.id
-                                if (Hyprland.usingLua) Hyprland.dispatch("hl.dsp.focus({ workspace = " + wsId + " })")
-                                else Hyprland.dispatch("workspace " + wsId)
+                                ovScope.switchWorkspace(modelData.id)
                                 ovScope.open = false
                             }
                         }

@@ -7,7 +7,7 @@ local menu = "qs ipc call dock openCmd '#'"
 local mainMod = "SUPER" -- Sets "Windows" key as main modifier
 
 -- Core window & session actions
-hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal)) -- Open terminal (Ghostty)
+hl.bind(mainMod .. " + Return", hl.dsp.window.fullscreen()) -- Toggle fullscreen
 hl.bind(mainMod .. " + T",      hl.dsp.exec_cmd(terminal)) -- Open terminal (Ghostty)
 local closeWindowBind = hl.bind(mainMod .. " + X", hl.dsp.window.close()) -- Close active window
 -- closeWindowBind:set_enabled(false)
@@ -17,16 +17,15 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu)) -- App launcher in CommandDock
 hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bottom CommandDock (Quickshell)
 hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs ipc call dock openCmd '/'")) -- CommandDock with '/' prefilled (Quickshell)
 hl.bind(mainMod .. " + equal", hl.dsp.exec_cmd("qs ipc call math toggle")) -- Math doodle scratchpad (Quickshell)
-hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs ipc call overview toggle")) -- Live workspace overview (Quickshell)
-hl.bind("ALT + Tab", hl.dsp.exec_cmd("qs ipc call alttab next")) -- MRU window switcher next (Quickshell)
-hl.bind("ALT + SHIFT + Tab", hl.dsp.exec_cmd("qs ipc call alttab prev")) -- MRU window switcher prev (Quickshell)
+hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs ipc call overview next")) -- Workspace switcher next (Quickshell)
+hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("qs ipc call overview prev")) -- Workspace switcher prev (Quickshell)
 hl.bind("ALT + Space", hl.dsp.exec_cmd("qs ipc call briefing toggle")) -- News briefing popover (Quickshell)
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("qs ipc call lock lock")) -- Lock screen (Quickshell)
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo()) -- Toggle pseudotile
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit")) -- Toggle split orientation (dwindle)
 
 -- Apps & quick actions
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("ghostty -e agy -c")) -- Resume latest Antigravity CLI session
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("ghostty -e agy agentview")) -- Open Antigravity CLI in Agent View
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("brave-origin")) -- Open Brave Origin browser
 hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code")) -- Open VS Code (default profile)
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("obsidian")) -- Open Obsidian
@@ -69,10 +68,13 @@ end
 -- Special workspace (scratchpad)
 hl.bind(mainMod .. " + Q",       hl.dsp.workspace.toggle_special("magic")) -- Toggle scratchpad workspace
 hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.window.move({ workspace = "special:magic" })) -- Move window to scratchpad
+hl.bind(mainMod .. " + grave",   hl.dsp.focus({ workspace = 9 })) -- Focus laptop workspace (eDP-1)
 
--- Scroll through existing workspaces with mainMod + scroll
+-- Scroll through existing workspaces with mainMod + scroll or <> (comma/period)
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" })) -- Next workspace
 hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" })) -- Previous workspace
+hl.bind(mainMod .. " + period",     hl.dsp.exec_cmd("qs ipc call overview cycleNext")) -- Next workspace (numeric, wraps)
+hl.bind(mainMod .. " + comma",      hl.dsp.exec_cmd("qs ipc call overview cyclePrev")) -- Previous workspace (numeric, wraps)
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true }) -- Drag window (LMB)

@@ -337,12 +337,63 @@ Scope {
                         }
                     }
 
+                    Rectangle {
+                        id: laptopWsPill
+                        readonly property var laptopWs: {
+                            var wsList = Hyprland.workspaces ? Hyprland.workspaces.values : []
+                            for (var i = 0; i < wsList.length; i++) {
+                                var ws = wsList[i]
+                                if (ws && ws.id === 9)
+                                    return ws
+                            }
+                            return null
+                        }
+                        readonly property bool exists: Boolean(laptopWs)
+                        readonly property bool isActive: Boolean(laptopWs && laptopWs.active)
+                        readonly property bool isUrgent: Boolean(laptopWs && laptopWs.urgent)
+
+                        implicitWidth: 26
+                        implicitHeight: 24
+                        radius: Theme.radiusPill
+                        color: isActive ? "transparent" : (laptopWsMouse.containsMouse ? Theme.bgHover : "transparent")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: parent.radius
+                            visible: laptopWsPill.isActive
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: Theme.auroraStart }
+                                GradientStop { position: 1.0; color: Theme.auroraEnd }
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\uf109"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeIcon
+                            color: laptopWsPill.isActive ? Theme.bgDeep : (laptopWsPill.isUrgent ? Theme.coral : Theme.textMuted)
+                            opacity: (laptopWsPill.exists || laptopWsPill.isActive) ? 1.0 : 0.45
+                        }
+
+                        MouseArea {
+                            id: laptopWsMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Hyprland.usingLua
+                                ? Hyprland.dispatch("hl.dsp.focus({ workspace = 9 })")
+                                : Hyprland.dispatch("workspace 9")
+                        }
+                    }
+
                     Repeater {
                         model: Hyprland.workspaces
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool onThisMonitor: !modelData.monitor || modelData.monitor.name === barWin.modelData.name
-                            visible: onThisMonitor && modelData.id > 0
+                            visible: onThisMonitor && modelData.id > 0 && modelData.id !== 9
                             implicitWidth: visible ? 26 : 0
                             implicitHeight: 24
                             radius: Theme.radiusPill

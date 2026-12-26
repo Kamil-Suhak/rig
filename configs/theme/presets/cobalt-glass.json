@@ -1,0 +1,62 @@
+{
+  "name": "Cobalt Glass",
+  "wallpaper_dir": "favourites",
+  "colors": {
+    "bg": "#0a111d",
+    "bg_line": "#101a2c",
+    "bg_elevated": "#152238",
+    "bg_elevated_hi": "#1e304e",
+    "bg_sel": "#1d3557",
+    "bg_sel_primary": "#264875",
+    "border": "#253a5c",
+    "fg": "#e2ecfa",
+    "fg_dim": "#a3b8d6",
+    "muted": "#667ea1",
+
+    "aurora_start": "#5ca8ff",
+    "aurora_end": "#89ddff",
+
+    "cyan": "#5ca8ff",
+    "mint": "#6ee7d2",
+    "amber": "#f0c674",
+    "coral": "#f47b8c",
+    "violet": "#9daeff",
+
+    "lock_bg_top": "#060b14",
+    "lock_bg_bot": "#0a1629",
+    "lock_violet": "#24427a",
+    "lock_blue": "#2b67b5",
+    "lock_cyan": "#4a9eff",
+    "lock_mint": "#78d5ff",
+
+    "agy_accent": "#7ab8ff",
+    "agy_border": "#2a4166",
+    "agy_muted": "#7e96ba",
+    "agy_dim": "#586f91",
+    "agy_user": "#89ddff",
+    "agy_link": "#7ecbff",
+    "agy_task": "#f0c674",
+    "agy_string": "#8ce0d2",
+    "agy_comment": "#52698c",
+    "agy_func": "#7aa8ff",
+    "agy_atom": "#f0a978",
+    "agy_builtin": "#75d5e6",
+    "agy_operator": "#8ca6cc"
+  },
+  "hypr": {
+    "gaps_in": 10,
+    "gaps_out": 18,
+    "border_size": 2,
+    "border_angle": 60,
+    "rounding": 12,
+    "rounding_power": 4,
+    "active_opacity": 0.98,
+    "inactive_opacity": 0.94,
+    "shadow_range": 12,
+    "shadow_render_power": 3,
+    "shadow_color": "0xcc071124",
+    "blur_size": 5,
+    "blur_passes": 2,
+    "blur_vibrancy": 0.24
+  }
+}

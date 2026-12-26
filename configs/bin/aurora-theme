@@ -147,6 +147,7 @@ def cmd_use(slug: str, no_wallpaper: bool = False) -> int:
         print("Available:", ", ".join(s for s, _ in list_presets()), file=sys.stderr)
         return 1
     data = json.loads(target.read_text(encoding="utf-8"))
+    data["slug"] = slug
     PALETTE_PATH.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     rc = run_build(reload_wm=True)
     if rc == 0:
@@ -162,6 +163,7 @@ def cmd_save(slug: str) -> int:
         print(f"Invalid preset name '{slug}' (use lowercase letters, digits, -, _, .)", file=sys.stderr)
         return 1
     data = json.loads(PALETTE_PATH.read_text(encoding="utf-8"))
+    data["slug"] = slug
     data["name"] = slug.replace("-", " ").replace("_", " ").title()
     PRESETS_DIR.mkdir(parents=True, exist_ok=True)
     out = PRESETS_DIR / f"{slug}.json"

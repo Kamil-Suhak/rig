@@ -1,0 +1,62 @@
+{
+  "name": "Obsidian Mono",
+  "wallpaper_dir": "atomdark",
+  "colors": {
+    "bg": "#0b0b0d",
+    "bg_line": "#121216",
+    "bg_elevated": "#18181d",
+    "bg_elevated_hi": "#222229",
+    "bg_sel": "#25252d",
+    "bg_sel_primary": "#32323d",
+    "border": "#2f2f35",
+    "fg": "#e8e8e8",
+    "fg_dim": "#b0b0b8",
+    "muted": "#72727a",
+
+    "aurora_start": "#e8e8e8",
+    "aurora_end": "#8a8a93",
+
+    "cyan": "#d4d4dc",
+    "mint": "#a8d8b9",
+    "amber": "#e2c792",
+    "coral": "#e07a7a",
+    "violet": "#b8b0d8",
+
+    "lock_bg_top": "#070709",
+    "lock_bg_bot": "#0e0e12",
+    "lock_violet": "#34343c",
+    "lock_blue": "#4a4a55",
+    "lock_cyan": "#747480",
+    "lock_mint": "#a8a8b4",
+
+    "agy_accent": "#d4d4dc",
+    "agy_border": "#36363e",
+    "agy_muted": "#8c8c94",
+    "agy_dim": "#63636b",
+    "agy_user": "#e8e8e8",
+    "agy_link": "#c8c8d4",
+    "agy_task": "#e2c792",
+    "agy_string": "#b8ccb8",
+    "agy_comment": "#5c5c64",
+    "agy_func": "#e0e0e8",
+    "agy_atom": "#e2c792",
+    "agy_builtin": "#c4c4cc",
+    "agy_operator": "#94949c"
+  },
+  "hypr": {
+    "gaps_in": 3,
+    "gaps_out": 6,
+    "border_size": 1,
+    "border_angle": 0,
+    "rounding": 0,
+    "rounding_power": 2,
+    "active_opacity": 1.0,
+    "inactive_opacity": 0.98,
+    "shadow_range": 2,
+    "shadow_render_power": 4,
+    "shadow_color": "0xdd050507",
+    "blur_size": 2,
+    "blur_passes": 1,
+    "blur_vibrancy": 0.05
+  }
+}

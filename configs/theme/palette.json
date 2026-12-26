@@ -40,19 +40,20 @@
     "agy_operator": "#8c9eb3"
   },
   "hypr": {
-    "gaps_in": 10,
-    "gaps_out": 20,
+    "gaps_in": 8,
+    "gaps_out": 16,
     "border_size": 2,
     "border_angle": 45,
     "rounding": 10,
-    "rounding_power": 2,
+    "rounding_power": 3,
     "active_opacity": 1.0,
-    "inactive_opacity": 0.99,
-    "shadow_range": 4,
+    "inactive_opacity": 0.96,
+    "shadow_range": 10,
     "shadow_render_power": 3,
-    "shadow_color": "0xee1a1a1a",
-    "blur_size": 3,
+    "shadow_color": "0xdd090d15",
+    "blur_size": 4,
     "blur_passes": 1,
-    "blur_vibrancy": 0.1696
-  }
+    "blur_vibrancy": 0.2
+  },
+  "slug": "aurora-slate"
 }

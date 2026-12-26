@@ -12,7 +12,7 @@ configs/theme/palette.json     (active palette)
         │  configs/theme/build_theme.py [--check | --reload]
         ▼
 Generated targets (all in sync from one file):
-  ├── workspaces/personal/dotfiles/quickshell/Theme.qml
+  ├── configs/theme/quickshell-theme.json                              (live-watched by Theme.qml; no shell reload)
   ├── workspaces/personal/dotfiles/quickshell/shaders/aurora.frag
   ├── workspaces/personal/dotfiles/quickshell/shaders/aurora.frag.qsb  (compiled via qsb --qt6)
   ├── configs/gemini/themes/aurora-slate.json                          (agy CLI theme)
@@ -20,7 +20,7 @@ Generated targets (all in sync from one file):
   ├── configs/starship/starship.toml                                   ([palettes.aurora_slate] block)
   ├── workspaces/personal/dotfiles/yazi/theme.toml
   ├── workspaces/personal/dotfiles/zathura/zathurarc
-  ├── workspaces/personal/dotfiles/hypr/hyprland.lua                   (active_border gradient only)
+  ├── workspaces/personal/dotfiles/hypr/theme.lua                      (generated loader -> hypr/themes/<slug>.lua)
   ├── workspaces/personal/dotfiles/hypr/scripts/powermenu.sh           (item accent hexes only)
   ├── workspaces/personal/dotfiles/hangar/theme.css                    (CSS custom properties override)
   └── workspaces/personal/dotfiles/ghostty/themes/aurora-theme         (ANSI palette + terminal colors)

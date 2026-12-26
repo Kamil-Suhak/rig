@@ -5,7 +5,7 @@ Deep per-project specs live in `~/notes/wiki/Projects/<repo>/`.
 
 ## Invariants & Gotchas
 
-- **Theme System (`rig/configs/theme/`)**: Edit `palette.json` or `presets/*.json` only — never edit generated files (`Theme.qml`, `aurora.frag`, `ghostty/themes/aurora-theme`, `hangar/theme.css`, `helix/themes/aurora_slate.toml`, `starship.toml`, `yazi/theme.toml`, `zathurarc`, `hyprland.lua`, `powermenu.sh`). Run `aurora-theme use <slug>` or `build_theme.py --reload`. Read `configs/theme/README.md` before changing schema.
+- **Theme System (`rig/configs/theme/`)**: Edit `palette.json`, `presets/*.json`, or bespoke `hypr/themes/<slug>.lua` — never edit generated files (`quickshell-theme.json`, `aurora.frag`, `ghostty/themes/aurora-theme`, `hangar/theme.css`, `helix/themes/aurora_slate.toml`, `starship.toml`, `yazi/theme.toml`, `zathurarc`, `hypr/theme.lua`, `powermenu.sh`). Run `aurora-theme use <slug>` or `build_theme.py --reload`. Read `configs/theme/README.md` before changing schema.
 - **`agy` CLI Theme**: `agy` uses built-in **`terminal`** mode styled via Ghostty's `aurora-theme` palette (custom JSON themes in `agy` currently hardcode blue `###` headings). Keep `"name": "aurora-theme"` and `"paintScreen": false` in `configs/gemini/themes/aurora-slate.json`. Never write directly to `~/.gemini/antigravity-cli/themes/` (symlinked to `rig/configs/gemini/themes/`).
 - **Quickshell**: Always use `Theme.*` tokens / `Theme.accent()` — no hardcoded hexes. Lockscreen shader (`aurora.frag`) takes live `vec4` uniforms from `Theme.lock*`; keep it ultra-minimal (no clock/date/caps-lock).
 - **Editor**: `helix` (`hx` alias in interactive Zsh; `/usr/bin/helix` for `EDITOR`/`VISUAL`/`sudoedit`). Do **not** reintroduce `micro`.

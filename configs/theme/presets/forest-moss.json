@@ -1,0 +1,62 @@
+{
+  "name": "Forest Moss",
+  "wallpaper_dir": "all",
+  "colors": {
+    "bg": "#0f140f",
+    "bg_line": "#151c15",
+    "bg_elevated": "#1c251b",
+    "bg_elevated_hi": "#273325",
+    "bg_sel": "#283626",
+    "bg_sel_primary": "#344731",
+    "border": "#2f3d2e",
+    "fg": "#e2e6db",
+    "fg_dim": "#b0b8a4",
+    "muted": "#758069",
+
+    "aurora_start": "#8fb97b",
+    "aurora_end": "#d4b46e",
+
+    "cyan": "#8fb97b",
+    "mint": "#a7c985",
+    "amber": "#d4b46e",
+    "coral": "#d97b73",
+    "violet": "#b89ec2",
+
+    "lock_bg_top": "#0a0e0a",
+    "lock_bg_bot": "#121a10",
+    "lock_violet": "#3b4d32",
+    "lock_blue": "#4c6b46",
+    "lock_cyan": "#7ca36b",
+    "lock_mint": "#c4a65e",
+
+    "agy_accent": "#9ec28c",
+    "agy_border": "#364534",
+    "agy_muted": "#8e9982",
+    "agy_dim": "#68735e",
+    "agy_user": "#d4b46e",
+    "agy_link": "#a7c985",
+    "agy_task": "#d4b46e",
+    "agy_string": "#a7c985",
+    "agy_comment": "#606b57",
+    "agy_func": "#8fb97b",
+    "agy_atom": "#d99d6c",
+    "agy_builtin": "#a9c79b",
+    "agy_operator": "#9aa38e"
+  },
+  "hypr": {
+    "gaps_in": 10,
+    "gaps_out": 20,
+    "border_size": 2,
+    "border_angle": 110,
+    "rounding": 10,
+    "rounding_power": 3,
+    "active_opacity": 0.99,
+    "inactive_opacity": 0.95,
+    "shadow_range": 11,
+    "shadow_render_power": 3,
+    "shadow_color": "0xdd0b100b",
+    "blur_size": 4,
+    "blur_passes": 1,
+    "blur_vibrancy": 0.18
+  }
+}

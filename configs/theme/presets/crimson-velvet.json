@@ -1,0 +1,62 @@
+{
+  "name": "Crimson Velvet",
+  "wallpaper_dir": "games",
+  "colors": {
+    "bg": "#130b0e",
+    "bg_line": "#1c1015",
+    "bg_elevated": "#25141b",
+    "bg_elevated_hi": "#331c26",
+    "bg_sel": "#3b1d29",
+    "bg_sel_primary": "#4f2535",
+    "border": "#42242b",
+    "fg": "#f0e1e4",
+    "fg_dim": "#c7aab0",
+    "muted": "#8a6871",
+
+    "aurora_start": "#e05263",
+    "aurora_end": "#e5b567",
+
+    "cyan": "#e06c7a",
+    "mint": "#d9b978",
+    "amber": "#e5b567",
+    "coral": "#e05263",
+    "violet": "#c47da8",
+
+    "lock_bg_top": "#0d0609",
+    "lock_bg_bot": "#1c0b12",
+    "lock_violet": "#5c1f35",
+    "lock_blue": "#8f2840",
+    "lock_cyan": "#c94456",
+    "lock_mint": "#d9a24c",
+
+    "agy_accent": "#e3818d",
+    "agy_border": "#4a2831",
+    "agy_muted": "#a17d86",
+    "agy_dim": "#75565e",
+    "agy_user": "#e5b567",
+    "agy_link": "#f099a4",
+    "agy_task": "#e5b567",
+    "agy_string": "#d9b978",
+    "agy_comment": "#6e5058",
+    "agy_func": "#e06c7a",
+    "agy_atom": "#f08a6c",
+    "agy_builtin": "#e5b567",
+    "agy_operator": "#ad8b94"
+  },
+  "hypr": {
+    "gaps_in": 8,
+    "gaps_out": 16,
+    "border_size": 2,
+    "border_angle": 30,
+    "rounding": 8,
+    "rounding_power": 3,
+    "active_opacity": 0.99,
+    "inactive_opacity": 0.94,
+    "shadow_range": 16,
+    "shadow_render_power": 3,
+    "shadow_color": "0xe60d0407",
+    "blur_size": 4,
+    "blur_passes": 2,
+    "blur_vibrancy": 0.20
+  }
+}

@@ -86,6 +86,7 @@ def load_conversations(cli_dir: Path, *, limit: int = 50, source: str = "main") 
                     "cwd": str(cwd),
                     "source": source,
                     "mtime": str(mtime),
+                    "title": label,
                     "display": f"{prefix}{label}  [{ws_name}]  ({short_date})",
                 }
             )
@@ -182,14 +183,14 @@ def main(argv: list[str] | None = None) -> int:
             "agy": [
                 {"id": "__new__", "cwd": str(Path.home()), "source": "main", "label": "[NEW] Start new session", "sublabel": "~"},
                 *[
-                    {"id": it["id"], "cwd": it["cwd"], "source": "main", "label": it["display"], "sublabel": ""}
+                    {"id": it["id"], "cwd": it["cwd"], "source": "main", "label": it["display"], "title": it["title"], "sublabel": ""}
                     for it in load_conversations(main_cli_dir, limit=args.limit, source="main")
                 ],
             ],
             "ask": [
                 {"id": "__new__", "cwd": str(Path.home()), "source": "ask", "label": "[NEW] Start new ask session", "sublabel": "~"},
                 *[
-                    {"id": it["id"], "cwd": it["cwd"], "source": "ask", "label": it["display"].removeprefix("[ask] "), "sublabel": ""}
+                    {"id": it["id"], "cwd": it["cwd"], "source": "ask", "label": it["display"].removeprefix("[ask] "), "title": it["title"], "sublabel": ""}
                     for it in load_conversations(ask_cli_dir, limit=args.limit, source="ask")
                 ],
             ],

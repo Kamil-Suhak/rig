@@ -1559,7 +1559,10 @@ Scope {
                 agyReloadTimer.restart()
                 return
             }
-            var agyTail = ag.id === "__new__" ? ["agy"] : ["agy", "--conversation", ag.id]
+            var agyTitle = ag.title || ag.label || ""
+            var agyTail = (ag.id !== "__new__" && agyTitle)
+                ? ["agy", "agentview", agyTitle]
+                : ["agy", "agentview"]
             var launchCmd = ag.source === "ask"
                 ? ["ghostty", "--working-directory=" + ag.cwd, "-e", "env", "HOME=" + dockScope.homeDir + "/.local/share/ask-home"].concat(agyTail)
                 : ["ghostty", "--working-directory=" + ag.cwd, "-e"].concat(agyTail)

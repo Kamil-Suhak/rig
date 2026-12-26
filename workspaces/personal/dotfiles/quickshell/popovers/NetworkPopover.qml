@@ -26,7 +26,19 @@ PopoverWindow {
     }
 
     onOpenChanged: {
-        if (open) refreshConnectivity(false)
+        if (open) {
+            refreshConnectivity(false)
+        } else {
+            scanStopTimer.stop()
+            if (root.wifiDev) root.wifiDev.scannerEnabled = false
+        }
+    }
+
+    Timer {
+        id: scanStopTimer
+        interval: 6000
+        repeat: false
+        onTriggered: if (root.wifiDev) root.wifiDev.scannerEnabled = false
     }
 
     Process {
@@ -224,7 +236,10 @@ PopoverWindow {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (root.wifiDev) root.wifiDev.scannerEnabled = true
+                        if (root.wifiDev) {
+                            root.wifiDev.scannerEnabled = true
+                            scanStopTimer.restart()
+                        }
                         root.refreshConnectivity(true)
                     }
                 }

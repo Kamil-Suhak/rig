@@ -29,6 +29,14 @@ Scope {
         }
     }
 
+    function isFocusedAgyWindow() {
+        var w = Hyprland.activeToplevel
+        if (!w) return false
+        var cls = String((w.lastIpcObject && w.lastIpcObject.class) || (w.wayland && w.wayland.appId) || "").toLowerCase()
+        var title = String(w.title || "").toLowerCase()
+        return cls.indexOf("ghostty") !== -1 && (title.indexOf("agy") !== -1 || title.indexOf("antigravity") !== -1)
+    }
+
     NotificationServer {
         id: server
         keepOnReload: true
@@ -36,8 +44,19 @@ Scope {
         actionsSupported: true
 
         onNotification: (n) => {
-            n.tracked = true
             var isCrit = (n.urgency === NotificationUrgency.Critical)
+            var appLower = String(n.appName || "").toLowerCase()
+            var summaryLower = String(n.summary || "").toLowerCase()
+            var bodyLower = String(n.body || "").toLowerCase()
+            var isGhostty = appLower.indexOf("ghostty") !== -1 || summaryLower === "ghostty"
+            var isAgy = summaryLower.indexOf("antigravity") !== -1 || summaryLower.indexOf("agy") !== -1
+                || bodyLower.indexOf("antigravity") !== -1 || bodyLower.indexOf("agy") !== -1
+            if (!isCrit && isGhostty && isAgy && notifScope.isFocusedAgyWindow()) {
+                try { n.dismiss() } catch (e) {}
+                return
+            }
+
+            n.tracked = true
             var nid = n.id
             activeNotifs[nid] = n
 

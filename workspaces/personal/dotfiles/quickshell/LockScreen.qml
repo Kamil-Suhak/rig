@@ -8,7 +8,13 @@ import "components"
 Scope {
     id: lockScope
 
-    property bool locked: false
+    PersistentProperties {
+        id: lockState
+        reloadableId: "lockScreenState"
+        property bool locked: false
+    }
+
+    property alias locked: lockState.locked
     property bool unlocking: false
     property string password: ""
     property bool explicitSubmit: false
@@ -118,6 +124,7 @@ Scope {
 
     WlSessionLock {
         id: sessionLock
+        reloadableId: "sessionLock"
         locked: lockScope.locked
 
         WlSessionLockSurface {

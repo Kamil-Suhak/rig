@@ -288,11 +288,12 @@ class TestRigCli(unittest.TestCase):
             self.assertIn("workspaces/work/git/.gitconfig", gitconfig)
             self.assertIn("workspaces/rbc/git/.gitconfig", gitconfig)
 
-            # AGENTS.md includes shared + work + rbc
-            agents = (home_dir / ".gemini" / "AGENTS.md").read_text(encoding="utf-8")
-            self.assertIn("shared + work + rbc", agents)
-            self.assertIn("Work Workspace Context", agents)
-            self.assertIn("RBC Workspace Context", agents)
+            # rbc skips AGENTS.md and deploys copilot-instructions.md (shared + work + rbc)
+            self.assertFalse((home_dir / ".gemini" / "AGENTS.md").exists())
+            copilot = (home_dir / ".copilot" / "copilot-instructions.md").read_text(encoding="utf-8")
+            self.assertIn("shared + work + rbc", copilot)
+            self.assertIn("Work Workspace Context", copilot)
+            self.assertIn("RBC Workspace Context", copilot)
 
             # Apps list inherits work-scoped DotnetSdk10
             apps_res = run_cli(sandbox_repo / "rig", ["apps", "list"], env=env)

@@ -22,5 +22,6 @@ confirm-close-surface = false
 scrollback-limit = 10000
 
 # Keybinds
+keybind = ctrl+enter=unbind
 keybind = ctrl+v=paste_from_clipboard
 keybind = performable:ctrl+c=copy_to_clipboard:mixed

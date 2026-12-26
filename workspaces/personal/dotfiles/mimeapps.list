@@ -1,12 +1,14 @@
 [Added Associations]
 text/x-shellscript=org.gnome.TextEditor.desktop;
-x-scheme-handler/antigravity=antigravity.desktop;
+x-scheme-handler/antigravity=antigravity.desktop;antigravity-app.desktop;
+x-scheme-handler/t3code=com.t3tools.T3Code.desktop;
 
 [Default Applications]
-x-scheme-handler/antigravity=antigravity.desktop
+x-scheme-handler/antigravity=antigravity-app.desktop
 x-scheme-handler/unityhub=ubuntu-unityhub.desktop
 text/html=brave-origin.desktop
 x-scheme-handler/http=brave-origin.desktop
 x-scheme-handler/https=brave-origin.desktop
 x-scheme-handler/about=brave-origin.desktop
 x-scheme-handler/unknown=brave-origin.desktop
+x-scheme-handler/t3code=com.t3tools.T3Code.desktop

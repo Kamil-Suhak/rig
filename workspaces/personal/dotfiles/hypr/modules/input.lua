@@ -33,3 +33,29 @@ hl.device({
     name          = "syna32c7:00-06cb:cecd-touchpad",
     accel_profile = "adaptive",
 })
+
+-- Auto-disable built-in laptop keyboard while the Logitech USB receiver is plugged in.
+local logitech_kbd = "/dev/input/by-id/usb-Logitech_USB_Receiver-event-kbd"
+local last_builtin_enabled = nil
+
+local function logitech_present()
+    local f, _, code = io.open(logitech_kbd, "r")
+    if f then
+        f:close()
+        return true
+    end
+    return code == 13 -- EACCES: device node exists
+end
+
+local function sync_builtin_keyboard()
+    local want_enabled = not logitech_present()
+    if want_enabled == last_builtin_enabled then return end
+    last_builtin_enabled = want_enabled
+    hl.device({
+        name    = "at-translated-set-2-keyboard",
+        enabled = want_enabled,
+    })
+end
+
+sync_builtin_keyboard()
+hl.timer(sync_builtin_keyboard, { timeout = 2000, type = "repeat" })

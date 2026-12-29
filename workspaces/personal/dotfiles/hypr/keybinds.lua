@@ -29,10 +29,27 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("ghostty -e agy agentview")) -- Open 
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("brave-origin")) -- Open Brave Origin browser
 hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code")) -- Open VS Code (default profile)
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("obsidian")) -- Open Obsidian
-hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("ghostty --class=com.spotatui.scratch -e spotatui")) -- Open Spotatui in scratchpad
+local showSpotatuiOnOpen = false
+hl.on("window.open", function (win)
+    if not showSpotatuiOnOpen or not win or win.class ~= "com.spotatui.scratch" then return end
+    showSpotatuiOnOpen = false
+    local ws = hl.get_workspace("special:spotatui")
+    if not ws or not ws.active then
+        hl.dispatch(hl.dsp.workspace.toggle_special("spotatui"))
+    end
+end)
+hl.bind(mainMod .. " + S", function ()
+    local wins = hl.get_windows({ class = "com.spotatui.scratch" })
+    if wins and #wins > 0 then
+        hl.dispatch(hl.dsp.workspace.toggle_special("spotatui"))
+    else
+        showSpotatuiOnOpen = true
+        hl.exec_cmd("ghostty --class=com.spotatui.scratch -e spotatui")
+    end
+end) -- Toggle Spotatui scratchpad (launch if not running)
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("~/.config/hypr/scripts/quick-note.sh")) -- Quick-save raw Obsidian note
 hl.bind(mainMod .. " + H", hl.dsp.exec_cmd("qs ipc call keybinds toggle")) -- Show keybinds cheat sheet (Quickshell)
-hl.window_rule({ name = "spotatui-scratch", workspace = "special:magic", match = { class = "^(com\\.spotatui\\.scratch)$" } })
+hl.window_rule({ name = "spotatui-scratch", workspace = "special:spotatui", match = { class = "^(com\\.spotatui\\.scratch)$" } })
 
 -- Power menu
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("~/.config/hypr/scripts/powermenu.sh")) -- Power menu (Lock/Suspend/Logout/Reboot/Shutdown)
@@ -65,10 +82,10 @@ for i = 1, 10 do
     hl.bind(mainMod .. " + SHIFT + " .. key,     hl.dsp.window.move({ workspace = i }))
 end
 
--- Special workspace (scratchpad)
-hl.bind(mainMod .. " + Q",       hl.dsp.workspace.toggle_special("magic")) -- Toggle scratchpad workspace
-hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.window.move({ workspace = "special:magic" })) -- Move window to scratchpad
-hl.bind(mainMod .. " + grave",   hl.dsp.focus({ workspace = 9 })) -- Focus laptop workspace (eDP-1)
+-- Special workspace (background jobs) & laptop workspace
+hl.bind(mainMod .. " + grave",        hl.dsp.workspace.toggle_special("background_jobs")) -- Toggle background jobs scratchpad
+hl.bind(mainMod .. " + SHIFT + grave", hl.dsp.window.move({ workspace = "special:background_jobs", follow = false })) -- Silently send window to background jobs
+hl.bind(mainMod .. " + CTRL + grave",  hl.dsp.focus({ workspace = 9 })) -- Focus laptop workspace (eDP-1)
 
 -- Scroll through existing workspaces with mainMod + scroll or <> (comma/period)
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" })) -- Next workspace

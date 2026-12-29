@@ -270,7 +270,7 @@
     },
     {
       "id": "Pandoc",
-      "arch": "pandoc-cli",
+      "arch": "pandoc-bin",
       "name": "Pandoc CLI",
       "category": "CLI",
       "workspaces": [
@@ -475,6 +475,15 @@
       "id": "Hyprpaper",
       "arch": "hyprpaper",
       "name": "Hyprpaper",
+      "category": "Desktop",
+      "workspaces": [
+        "personal"
+      ]
+    },
+    {
+      "id": "Hyprshutdown",
+      "arch": "hyprshutdown",
+      "name": "Hyprshutdown",
       "category": "Desktop",
       "workspaces": [
         "personal"

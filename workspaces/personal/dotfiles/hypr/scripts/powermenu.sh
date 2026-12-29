@@ -9,10 +9,10 @@ cat > "$spec_file" <<'EOF'
   "prompt": "Power",
   "preset": "row",
   "items": [
-    { "label": "Lock",     "info": "Lock",     "glyph": "󰌾", "accent": "#33ccff" },
-    { "label": "Suspend",  "info": "Suspend",  "glyph": "󰤄", "accent": "#00ff99" },
-    { "label": "Logout",   "info": "Logout",   "glyph": "󰍃", "accent": "#bb9af7" },
-    { "label": "Reboot",   "info": "Reboot",   "glyph": "󰜉", "accent": "#e5c07b" },
+    { "label": "Lock",     "info": "Lock",     "glyph": "󰌾", "accent": "#f59e6b" },
+    { "label": "Suspend",  "info": "Suspend",  "glyph": "󰤄", "accent": "#e5c07b" },
+    { "label": "Logout",   "info": "Logout",   "glyph": "󰍃", "accent": "#d48ec2" },
+    { "label": "Reboot",   "info": "Reboot",   "glyph": "󰜉", "accent": "#ffcb77" },
     { "label": "Shutdown", "info": "Shutdown", "glyph": "󰐥", "accent": "#f7768e" }
   ]
 }
@@ -24,13 +24,7 @@ choice=$(printf '%s' "$raw" | sed -n 's/.*"info"[[:space:]]*:[[:space:]]*"\([^"]
 case "$choice" in
   Lock)     qs ipc call lock lock ;;
   Suspend)  systemctl suspend ;;
-  Logout)
-    if [ -n "${XDG_SESSION_ID:-}" ]; then
-      loginctl terminate-session "$XDG_SESSION_ID"
-    else
-      hyprctl dispatch 'hl.dsp.exit()'
-    fi
-    ;;
-  Reboot)   systemctl reboot ;;
-  Shutdown) systemctl poweroff ;;
+  Logout)   hyprshutdown -t 'Logging out...' ;;
+  Reboot)   hyprshutdown -t 'Restarting...' --post-cmd 'systemctl reboot' ;;
+  Shutdown) hyprshutdown -t 'Shutting down...' --post-cmd 'systemctl poweroff' ;;
 esac

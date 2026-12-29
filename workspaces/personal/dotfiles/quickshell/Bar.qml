@@ -266,16 +266,12 @@ Scope {
                             var wsList = Hyprland.workspaces ? Hyprland.workspaces.values : []
                             for (var i = 0; i < wsList.length; i++) {
                                 var ws = wsList[i]
-                                if (ws && (ws.id < 0 || (ws.name && ws.name.indexOf("special:") === 0)))
+                                if (ws && ws.name === "special:spotatui")
                                     return ws
                             }
                             return null
                         }
-                        readonly property string specialArg: {
-                            if (specialWs && specialWs.name)
-                                return specialWs.name.replace(/^special:/, "")
-                            return "magic"
-                        }
+                        readonly property string specialArg: "spotatui"
                         readonly property bool isOpen: {
                             if (specialWs) return true
                             var winList = Hyprland.toplevels ? Hyprland.toplevels.values : []
@@ -328,8 +324,8 @@ Scope {
                             onClicked: {
                                 if (spotatuiPill.isOpen) {
                                     Hyprland.usingLua
-                                        ? Hyprland.dispatch("hl.dsp.workspace.toggle_special('magic')")
-                                        : Hyprland.dispatch("togglespecialworkspace magic")
+                                        ? Hyprland.dispatch("hl.dsp.workspace.toggle_special('spotatui')")
+                                        : Hyprland.dispatch("togglespecialworkspace spotatui")
                                 } else {
                                     Quickshell.execDetached(["ghostty", "--class=com.spotatui.scratch", "-e", "spotatui"])
                                 }

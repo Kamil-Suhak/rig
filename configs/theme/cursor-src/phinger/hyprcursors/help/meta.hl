@@ -1,0 +1,7 @@
+hotspot_x = 0.0000
+hotspot_y = 0.0000
+define_size = 0, help_32.svg
+define_override = dnd-help
+define_override = left_ptr_help
+define_override = question_arrow
+define_override = whats_this

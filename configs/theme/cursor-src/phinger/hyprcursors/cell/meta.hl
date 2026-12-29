@@ -1,0 +1,4 @@
+hotspot_x = 0.4688
+hotspot_y = 0.4688
+define_size = 0, cell_32.svg
+define_override = plus

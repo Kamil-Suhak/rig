@@ -1,0 +1,6 @@
+hotspot_x = 0.4062
+hotspot_y = 0.1875
+define_size = 0, pointer_32.svg
+define_override = hand1
+define_override = hand2
+define_override = pointing_hand

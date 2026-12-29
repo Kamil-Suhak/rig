@@ -1,0 +1,4 @@
+hotspot_x = 0.2500
+hotspot_y = 0.7188
+define_size = 0, pen_32.svg
+define_override = draft

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "logo": {
+    "color": {
+      "1": "#ff9e64",
+      "2": "#ff9e64"
+    }
+  },
+  "display": {
+    "color": {
+      "keys": "#ff9e64",
+      "title": "#ff9e64"
+    }
+  },
+  "modules": [
+    "title",
+    "separator",
+    "os",
+    "host",
+    "kernel",
+    "uptime",
+    "packages",
+    "shell",
+    "display",
+    "wm",
+    {
+      "type": "custom",
+      "key": "Theme",
+      "format": "Ember Noir (aurora-theme)"
+    },
+    "icons",
+    "font",
+    {
+      "type": "custom",
+      "key": "Cursor",
+      "format": "Phinger \u00b7 Ember Noir (28px)"
+    },
+    {
+      "type": "command",
+      "key": "Terminal",
+      "text": "if [ -n \"$TERM_PROGRAM\" ]; then printf \"%s%s\" \"$TERM_PROGRAM\" \"${TERM_PROGRAM_VERSION:+ $TERM_PROGRAM_VERSION}\"; else printf \"%s\" \"${TERM:-unknown}\"; fi"
+    },
+    "cpu",
+    "gpu",
+    "memory",
+    "swap",
+    "disk",
+    "localip",
+    "battery",
+    "locale",
+    "break",
+    "colors"
+  ]
+}

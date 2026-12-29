@@ -1,0 +1,5 @@
+hotspot_x = 0.1562
+hotspot_y = 0.1250
+define_size = 0, top_left_corner.svg
+define_override = nw-resize
+define_override = ul_angle

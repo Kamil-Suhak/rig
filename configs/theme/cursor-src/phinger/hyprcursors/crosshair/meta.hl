@@ -1,0 +1,8 @@
+hotspot_x = 0.0000
+hotspot_y = 0.0000
+define_size = 0, crosshair_32.svg
+define_override = cross
+define_override = cross_reverse
+define_override = diamond_cross
+define_override = target
+define_override = tcross

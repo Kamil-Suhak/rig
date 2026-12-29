@@ -1,0 +1,4 @@
+hotspot_x = 0.8750
+hotspot_y = 0.0938
+define_size = 0, ne-resize_32.svg
+define_override = top_right_corner

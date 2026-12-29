@@ -1,0 +1,4 @@
+hotspot_x = 0.8750
+hotspot_y = 0.5000
+define_size = 0, right-arrow.svg
+define_override = right_side

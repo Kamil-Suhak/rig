@@ -58,5 +58,11 @@
     "blur_size": 4,
     "blur_passes": 1,
     "blur_vibrancy": 0.20
+  },
+  "cursor": {
+    "pack": "colloid",
+    "size": 28,
+    "body": "#1c2b3d",
+    "outline": "#5ee2ff"
   }
 }

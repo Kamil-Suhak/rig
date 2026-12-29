@@ -1,0 +1,6 @@
+hotspot_x = 0.4688
+hotspot_y = 0.4688
+define_size = 0, move_32.svg
+define_override = all-resize
+define_override = fleur
+define_override = size_all

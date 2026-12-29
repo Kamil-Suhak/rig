@@ -1,0 +1,6 @@
+hotspot_x = 0.0000
+hotspot_y = 0.0000
+define_size = 0, progress_32.svg
+define_override = 08e8e1c95fe2fc01f976f1e063a24ccd
+define_override = half-busy
+define_override = left_ptr_watch

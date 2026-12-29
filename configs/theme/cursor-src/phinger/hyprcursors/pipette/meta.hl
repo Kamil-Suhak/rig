@@ -1,0 +1,4 @@
+hotspot_x = 0.2188
+hotspot_y = 0.7500
+define_size = 0, pipette_32.svg
+define_override = color-picker

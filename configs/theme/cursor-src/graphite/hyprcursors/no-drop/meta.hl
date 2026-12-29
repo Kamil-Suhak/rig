@@ -1,0 +1,4 @@
+hotspot_x = 0.1250
+hotspot_y = 0.1250
+define_size = 0, no-drop.svg
+define_override = forbidden

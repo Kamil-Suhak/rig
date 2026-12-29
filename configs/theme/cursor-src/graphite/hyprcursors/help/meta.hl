@@ -1,0 +1,8 @@
+hotspot_x = 0.1250
+hotspot_y = 0.1250
+define_size = 0, help.svg
+define_override = 5c6cd98b3f3ebcb1f9c7f1c204630408
+define_override = d9ce0ab605698f320427677b458ad60b
+define_override = left_ptr_help
+define_override = question_arrow
+define_override = whats_this

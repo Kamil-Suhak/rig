@@ -1,0 +1,4 @@
+hotspot_x = 0.0000
+hotspot_y = 0.0000
+define_size = 0, context-menu_32.svg
+define_override = dnd-ask

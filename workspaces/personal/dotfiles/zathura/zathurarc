@@ -7,38 +7,38 @@ set statusbar-home-tilde true
 set adjust-open "best-fit"
 set scroll-step 60
 
-set default-bg              "#0e141b"
-set default-fg              "#d8e2ec"
+set default-bg              "#141110"
+set default-fg              "#ebe2dc"
 
-set statusbar-bg            "#182230"
-set statusbar-fg            "#d8e2ec"
+set statusbar-bg            "#231c19"
+set statusbar-fg            "#ebe2dc"
 
-set inputbar-bg             "#182230"
-set inputbar-fg             "#33ccff"
+set inputbar-bg             "#231c19"
+set inputbar-fg             "#f59e6b"
 
-set notification-bg         "#182230"
-set notification-fg         "#d8e2ec"
-set notification-error-bg   "#182230"
+set notification-bg         "#231c19"
+set notification-fg         "#ebe2dc"
+set notification-error-bg   "#231c19"
 set notification-error-fg   "#f7768e"
-set notification-warning-bg "#182230"
-set notification-warning-fg "#e5c07b"
+set notification-warning-bg "#231c19"
+set notification-warning-fg "#ffcb77"
 
-set completion-bg           "#182230"
-set completion-fg           "#d8e2ec"
-set completion-group-bg     "#0e141b"
-set completion-group-fg     "#6c7d91"
-set completion-highlight-bg "#33ccff"
-set completion-highlight-fg "#0e141b"
+set completion-bg           "#231c19"
+set completion-fg           "#ebe2dc"
+set completion-group-bg     "#141110"
+set completion-group-fg     "#87766c"
+set completion-highlight-bg "#f59e6b"
+set completion-highlight-fg "#141110"
 
-set index-bg                "#0e141b"
-set index-fg                "#d8e2ec"
-set index-active-bg         "#33ccff"
-set index-active-fg         "#0e141b"
+set index-bg                "#141110"
+set index-fg                "#ebe2dc"
+set index-active-bg         "#f59e6b"
+set index-active-fg         "#141110"
 
-set highlight-color         "rgba(51, 204, 255, 0.35)"
-set highlight-active-color  "rgba(0, 255, 153, 0.45)"
+set highlight-color         "rgba(245, 158, 107, 0.35)"
+set highlight-active-color  "rgba(229, 192, 123, 0.45)"
 
 set recolor                 false
 set recolor-keephue         true
-set recolor-darkcolor       "#d8e2ec"
-set recolor-lightcolor      "#0e141b"
+set recolor-darkcolor       "#ebe2dc"
+set recolor-lightcolor      "#141110"

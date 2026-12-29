@@ -1,0 +1,6 @@
+hotspot_x = 0.5000
+hotspot_y = 0.5938
+define_size = 0, grabbing_32.svg
+define_override = closedhand
+define_override = dnd-move
+define_override = dnd-none

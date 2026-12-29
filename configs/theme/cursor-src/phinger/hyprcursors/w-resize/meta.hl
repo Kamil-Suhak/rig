@@ -1,0 +1,4 @@
+hotspot_x = 0.0938
+hotspot_y = 0.5000
+define_size = 0, w-resize_32.svg
+define_override = left_side

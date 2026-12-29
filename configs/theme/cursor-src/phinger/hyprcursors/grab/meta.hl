@@ -1,0 +1,5 @@
+hotspot_x = 0.5000
+hotspot_y = 0.5938
+define_size = 0, grab_32.svg
+define_override = hand1
+define_override = openhand

@@ -9,10 +9,10 @@ show_symlink   = true
 
 [opener]
 image = [
-  { run = 'imv "$@"', desc = "imv", orphan = true }
+  { run = 'imv %s', desc = "imv", orphan = true }
 ]
 pdf = [
-  { run = 'zathura "$@"', desc = "Zathura", orphan = true }
+  { run = 'zathura %s1', desc = "Zathura", orphan = true }
 ]
 
 [open]

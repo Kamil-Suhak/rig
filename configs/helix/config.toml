@@ -14,12 +14,11 @@ idle-timeout = 50
 completion-trigger-len = 1
 completion-replace = true
 popup-border = "all"
-end-of-line-diagnostics = "hint"
+end-of-line-diagnostics = "disable"
 
 [editor.auto-save]
 focus-lost = true
-after-delay.enable = true
-after-delay.timeout = 3000
+after-delay.enable = false
 
 [editor.cursor-shape]
 insert = "bar"
@@ -56,21 +55,13 @@ right = ["diagnostics", "selections", "position", "total-line-numbers", "file-en
 
 [editor.inline-diagnostics]
 cursor-line = "warning"
-other-lines = "error"
+other-lines = "disable"
 
 [keys.normal]
 A-z = ":toggle soft-wrap.enable"
 A-left = ":buffer-previous"
 A-right = ":buffer-next"
 C-s = ":w"
-C-f = [
-  ":sh rm -f /tmp/yazi-helix",
-  ':insert-output if [ -e "%{buffer_name}" ]; then yazi "%{buffer_name}" --chooser-file=/tmp/yazi-helix; else yazi --chooser-file=/tmp/yazi-helix; fi',
-  ":open %sh{cat /tmp/yazi-helix}",
-  ":redraw",
-  ":set mouse false",
-  ":set mouse true",
-]
 C-g = [
   ":new",
   ":insert-output lazygit",

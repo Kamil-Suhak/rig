@@ -80,7 +80,8 @@
         "feedback",
         "vault-cleanup",
         "bootstrap-docs",
-        "gwscli"
+        "gwscli",
+        "hand-coded"
       ]
     },
     "dotfiles": {
@@ -231,6 +232,11 @@
           "name": "zathura",
           "repoSubpath": "zathura",
           "localTarget": "~/.config/zathura"
+        },
+        {
+          "name": "fastfetch",
+          "repoSubpath": "fastfetch",
+          "localTarget": "~/.config/fastfetch"
         }
       ]
     }

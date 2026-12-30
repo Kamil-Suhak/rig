@@ -32,9 +32,9 @@ for range in "${ranges[@]}"; do
     systemd-run --user --quiet --collect \
       --unit="rig-doc-sync-$$-$(date +%s%N | cut -c1-13)" \
       --description="Async rig vault doc sync ($range)" \
-      python3 "$helper" --repo "$repo_root" --range "$range" >/dev/null 2>&1 || true
+      python3 -u "$helper" --repo "$repo_root" --range "$range" >/dev/null 2>&1 || true
   else
-    nohup python3 "$helper" --repo "$repo_root" --range "$range" >/dev/null 2>&1 &
+    nohup python3 -u "$helper" --repo "$repo_root" --range "$range" >/dev/null 2>&1 &
   fi
 done
 

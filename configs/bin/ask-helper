@@ -799,7 +799,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(_ce(sys.stderr, f"✖ ask: notes directory not found: {notes_dir}", "red"), file=sys.stderr)
             return 1
         model = "gemini-helium-high" if args.high else "gemini-helium-low"
-        copilot_args = ["--model", "gemini-4-hydrogen", *(["--reasoning-effort", "high"] if args.high else [])]
+        copilot_args = ["--model", "gemini-helium", *(["--reasoning-effort", "high"] if args.high else [])]
         if args.engine == "copilot":
             code, conv_id = stream_ask_process(
                 exe,
@@ -901,7 +901,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             full_prompt = f"{ws_text}\n\n{full_prompt}"
 
     model = "gemini-helium-high" if args.high else "gemini-helium-low"
-    copilot_args = ["--model", "gemini-4-hydrogen", *(["--reasoning-effort", "high"] if args.high else [])]
+    copilot_args = ["--model", "gemini-helium", *(["--reasoning-effort", "high"] if args.high else [])]
     preview_cwd = os.getcwd() if (args.local or not use_ask_home) else str(ask_home)
 
     if args.preview:

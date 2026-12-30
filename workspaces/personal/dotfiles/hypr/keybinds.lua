@@ -14,7 +14,38 @@ local closeWindowBind = hl.bind(mainMod .. " + X", hl.dsp.window.close()) -- Clo
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(fileManager)) -- Open file manager (Yazi)
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" })) -- Toggle floating window
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu)) -- App launcher in CommandDock (Quickshell)
-hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bottom CommandDock (Quickshell)
+hl.bind("XF86Search", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bottom CommandDock (POP Icon Keys Fn+F5)
+local metaSpaceDockBind = hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("qs ipc call dock toggle")) -- Bottom CommandDock (built-in laptop keyboard only)
+metaSpaceDockBind:set_enabled(_G.rig_builtin_kbd_enabled == true)
+if _G.rig_on_builtin_kbd_change then
+    table.insert(_G.rig_on_builtin_kbd_change, function (enabled)
+        metaSpaceDockBind:set_enabled(enabled)
+    end)
+end
+hl.bind(mainMod .. " + D", function ()
+    local focused_mon_id = nil
+    for _, m in ipairs(hl.get_monitors() or {}) do
+        if m.focused then
+            focused_mon_id = m.id
+            break
+        end
+    end
+    local used = {}
+    local max_id = 0
+    for _, ws in ipairs(hl.get_workspaces() or {}) do
+        if not ws.special and ws.id and ws.id > 0 then
+            used[ws.id] = true
+            if (not focused_mon_id or (ws.monitor and ws.monitor.id == focused_mon_id)) and ws.id > max_id then
+                max_id = ws.id
+            end
+        end
+    end
+    local next_id = max_id + 1
+    while used[next_id] do
+        next_id = next_id + 1
+    end
+    hl.dispatch(hl.dsp.focus({ workspace = next_id }))
+end) -- Open next workspace (highest + 1 on focused monitor; POP Icon Keys Fn+F4)
 hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("qs ipc call dock openCmd '/'")) -- CommandDock with '/' prefilled (Quickshell)
 hl.bind(mainMod .. " + equal", hl.dsp.exec_cmd("qs ipc call math toggle")) -- Math doodle scratchpad (Quickshell)
 hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs ipc call overview next")) -- Workspace switcher next (Quickshell)
@@ -26,7 +57,7 @@ hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit")) -- Toggle split orienta
 
 -- Apps & quick actions
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("ghostty -e agy agentview")) -- Open Antigravity CLI in Agent View
-hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("brave-origin")) -- Open Brave Origin browser
+hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("~/code/projects/rig/configs/bin/smart-open --brave-primary --ttl 15")) -- Open Brave Origin (or selected URL within 15s)
 hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code")) -- Open VS Code (default profile)
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("obsidian")) -- Open Obsidian
 local showSpotatuiOnOpen = false

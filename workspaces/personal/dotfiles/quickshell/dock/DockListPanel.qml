@@ -122,14 +122,14 @@ ColumnLayout {
 
         Text {
             visible: dock.cbTabIdx === 0
-            text: "c image · C path · Tab switch"
+            text: "c image · C path · o open · Tab switch"
             font.family: Theme.fontFamily
             font.pixelSize: 10
             color: Theme.textMuted
         }
         Text {
             visible: dock.cbTabIdx === 1
-            text: "Enter copy · Tab switch"
+            text: "Enter copy · o open · Tab switch"
             font.family: Theme.fontFamily
             font.pixelSize: 10
             color: Theme.textMuted

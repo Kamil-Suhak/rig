@@ -511,6 +511,21 @@ def cmd_out(args: argparse.Namespace) -> int:
             )
             return 1
 
+    if getattr(args, "as_json", False):
+        total = len(blocks)
+        rows = [
+            {
+                "offset": total - idx,
+                "command": str(blocks[idx].get("command") or ""),
+                "exit_code": blocks[idx].get("exit_code"),
+                "cwd": str(blocks[idx].get("cwd") or ""),
+                "output": "\n".join(blocks[idx].get("output") or []),
+            }
+            for idx in indices
+        ]
+        print(json.dumps(rows))
+        return 0
+
     if args.commands_only:
         rendered = "\n".join(str(blocks[idx]["command"]) for idx in indices)
     else:
@@ -1013,6 +1028,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_out.add_argument("-o", "--output", "--output-only", "--no-command", dest="output_only", action="store_true", help="Omit '$ <command>' header and print output only")
     p_out.add_argument("-c", "--copy", action="store_true", help="Copy result to clipboard instead of printing")
     p_out.add_argument("-p", "--pick", dest="interactive", action="store_true", help="Interactively pick block(s) with fzf")
+    p_out.add_argument("--json", dest="as_json", action="store_true", help="Output selected blocks as JSON array")
     p_out.add_argument("--include-command", action="store_true", help=argparse.SUPPRESS)
     p_out.add_argument("--fallback-command", help="Fallback command name if top prompt scrolled off")
     p_out.set_defaults(func=cmd_out)

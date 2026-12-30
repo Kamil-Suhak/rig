@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Smart opener for URLs, local paths, files, and arbitrary text chunks.
+
+Used by:
+- Hyprland Meta+B (--brave-primary --ttl 15): opens fresh primary-selection URL
+  in Brave Origin, or launches Brave Origin normally if stale/not a URL.
+- Quickshell CommandDock /clip 'o' keybind: opens selected clipboard items
+  (URLs -> Brave, dirs -> Yazi, PDFs -> Zathura, images -> imv, text files ->
+  Helix, arbitrary text/data -> /tmp/clip-*.<ext> in Helix, others -> xdg-open).
+- Direct CLI use: `smart-open <target>` or `smart-open --stdin`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+BROWSER_CMD = ["brave-origin"]
+TERMINAL_CMD = ["ghostty", "-e"]
+
+COMMON_TLDS = frozenset({
+    "com", "org", "net", "io", "dev", "app", "ai", "gg", "me", "co",
+    "edu", "gov", "uk", "de", "pl", "fr", "nl", "se", "ch", "jp",
+    "ca", "au", "eu", "xyz", "tv", "cc", "info", "biz", "site", "tech",
+    "cloud", "page", "link", "wiki", "news", "blog", "so", "to", "ly",
+    "be", "gl", "it", "es", "cn", "kr", "in", "br", "mx", "nz", "fi",
+    "no", "dk", "at", "cz", "sk", "hu", "ro", "ua", "is", "fm", "im",
+    "pro", "run", "sh", "tools", "codes", "design", "studio", "social",
+})
+
+IMAGE_EXTS = frozenset({
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp",
+    ".avif", ".heic", ".heif", ".ico", ".tif", ".tiff", ".jxl",
+})
+
+OFFICE_EXTS = frozenset({
+    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".odt", ".ods", ".odp", ".rtf",
+})
+
+TEXT_EXTS = frozenset({
+    ".txt", ".md", ".markdown", ".rst", ".org", ".log", ".csv", ".tsv",
+    ".json", ".jsonc", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg",
+    ".conf", ".env", ".xml", ".html", ".htm", ".css", ".scss", ".less",
+    ".sql", ".graphql", ".gql", ".proto", ".diff", ".patch",
+    ".py", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cc", ".hh",
+    ".cs", ".csproj", ".sln", ".fs", ".java", ".kt", ".swift", ".dart",
+    ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx",
+    ".lua", ".qml", ".nu", ".sh", ".bash", ".zsh", ".fish", ".ps1",
+    ".rb", ".php", ".pl", ".r", ".jl", ".ex", ".exs", ".erl", ".hs",
+    ".zig", ".nim", ".v", ".typ", ".tex", ".bib", ".nix", ".tf",
+    ".dockerfile", ".makefile", ".cmake", ".service", ".timer", ".desktop",
+})
+
+TEXT_MIMES = frozenset({
+    "application/json",
+    "application/ld+json",
+    "application/xml",
+    "application/xhtml+xml",
+    "application/javascript",
+    "application/ecmascript",
+    "application/x-javascript",
+    "application/x-shellscript",
+    "application/x-sh",
+    "application/x-python",
+    "application/toml",
+    "application/x-yaml",
+    "application/yaml",
+    "inode/x-empty",
+})
+
+SCHEME_URL_RE = re.compile(r'^https?://[^\s<>"]+$', re.IGNORECASE)
+LOCAL_HOST_RE = re.compile(
+    r'^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?(?:/[^\s<>"]*)?$',
+    re.IGNORECASE,
+)
+BARE_DOMAIN_RE = re.compile(
+    r'^(?:[a-zA-Z0-9-]+\.)+([a-zA-Z]{2,24})(?::\d{1,5})?(?:/[^\s<>"]*)?$'
+)
+
+
+def stamp_path() -> Path:
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        return Path(runtime) / "primary-selection.stamp"
+    return Path(f"/tmp/primary-selection-{os.getuid()}.stamp")
+
+
+def extract_url(raw: str) -> str | None:
+    """Return a normalized URL if `raw` is a single-line URL, else None."""
+    s = raw.strip()
+    if not s or "\n" in s or "\r" in s:
+        return None
+
+    for left, right in (("<", ">"), ('"', '"'), ("'", "'"), ("`", "`")):
+        if len(s) >= 2 and s[0] == left and s[-1] == right:
+            s = s[1:-1].strip()
+
+    # Trim trailing prose punctuation while preserving balanced parens in URLs.
+    while s and s[-1] in ".,;:!?'\"`>]}":
+        s = s[:-1]
+    while s.endswith(")") and s.count("(") < s.count(")"):
+        s = s[:-1]
+
+    if not s:
+        return None
+
+    if SCHEME_URL_RE.match(s):
+        return s
+
+    if LOCAL_HOST_RE.match(s):
+        return f"http://{s}"
+
+    m = BARE_DOMAIN_RE.match(s)
+    if m:
+        tld = m.group(1).lower()
+        # Avoid false positives on `script.sh` unless it has a path or port.
+        if tld == "sh" and "/" not in s and ":" not in s:
+            return None
+        if tld in COMMON_TLDS:
+            return f"https://{s}"
+
+    return None
+
+
+def resolve_local_path(raw: str) -> Path | None:
+    """Return an existing Path if `raw` looks like a local filesystem path."""
+    s = raw.strip()
+    if not s or "\n" in s or "\r" in s:
+        return None
+
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ("'", '"'):
+        s = s[1:-1].strip()
+
+    if s.startswith("file://"):
+        parsed = urlparse(s)
+        s = unquote(parsed.path)
+
+    if not s.startswith(("/", "~/", "./", "../")):
+        return None
+
+    try:
+        p = Path(os.path.expanduser(s))
+        if p.exists():
+            return p
+    except OSError:
+        return None
+    return None
+
+
+def detect_mime(path: Path) -> str:
+    guessed, _ = mimetypes.guess_type(str(path))
+    if guessed:
+        return guessed
+    try:
+        res = subprocess.run(
+            ["file", "--mime-type", "-Lb", str(path)],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def is_text_file(path: Path, mime: str) -> bool:
+    ext = path.suffix.lower()
+    if ext in TEXT_EXTS:
+        return True
+    if mime.startswith("text/") or mime in TEXT_MIMES:
+        return True
+    # Extensionless dotfiles / scripts: probe MIME via `file` if guess_type returned empty.
+    if not mime:
+        return False
+    return False
+
+
+def infer_temp_ext(content: str) -> str:
+    stripped = content.lstrip()
+    if stripped.startswith(("{", "[")):
+        try:
+            json.loads(stripped)
+            return ".json"
+        except json.JSONDecodeError:
+            pass
+    if stripped.startswith("#!"):
+        return ".sh"
+    if stripped.startswith("<!DOCTYPE html") or stripped.startswith("<html"):
+        return ".html"
+    if stripped.startswith("<?xml"):
+        return ".xml"
+    return ".txt"
+
+
+def command_for_path(path: Path) -> list[str]:
+    if path.is_dir():
+        return [*TERMINAL_CMD, "yazi", str(path)]
+
+    ext = path.suffix.lower()
+    mime = detect_mime(path)
+
+    if ext == ".pdf" or mime == "application/pdf":
+        return ["zathura", str(path)]
+
+    if ext in IMAGE_EXTS or mime.startswith("image/"):
+        return ["imv", str(path)]
+
+    if ext in OFFICE_EXTS:
+        return ["libreoffice", str(path)]
+
+    if is_text_file(path, mime):
+        return [*TERMINAL_CMD, "helix", str(path)]
+
+    return ["xdg-open", str(path)]
+
+
+def command_for_payload(payload: str, dry_run: bool = False) -> list[str]:
+    local = resolve_local_path(payload)
+    if local is not None:
+        return command_for_path(local)
+
+    url = extract_url(payload)
+    if url is not None:
+        return [*BROWSER_CMD, url]
+
+    ext = infer_temp_ext(payload)
+    if dry_run:
+        return [*TERMINAL_CMD, "helix", f"/tmp/clip-dryrun{ext}"]
+
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        prefix="clip-",
+        suffix=ext,
+        dir="/tmp",
+        delete=False,
+    ) as tmp:
+        tmp.write(payload)
+        tmp_path = tmp.name
+
+    return [*TERMINAL_CMD, "helix", tmp_path]
+
+
+def read_clipse_entry(recorded: str) -> str | None:
+    history_path = Path.home() / ".config/clipse/clipboard_history.json"
+    try:
+        data = json.loads(history_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    for entry in data.get("clipboardHistory") or []:
+        if str(entry.get("recorded", "")) == recorded:
+            fp = str(entry.get("filePath") or "")
+            if fp and fp != "null":
+                return fp
+            return str(entry.get("value") or "")
+    return None
+
+
+def read_primary_selection() -> str:
+    try:
+        res = subprocess.run(
+            ["wl-paste", "--primary", "--no-newline"],
+            capture_output=True,
+            text=True,
+            timeout=0.5,
+            check=False,
+        )
+        if res.returncode == 0:
+            return res.stdout
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def handle_brave_primary(ttl: float, dry_run: bool = False) -> list[str]:
+    stamp = stamp_path()
+    try:
+        age = time.time() - stamp.stat().st_mtime
+    except OSError:
+        age = None
+
+    if age is not None and 0 <= age <= ttl:
+        url = extract_url(read_primary_selection())
+        if url is not None:
+            if not dry_run:
+                stamp.unlink(missing_ok=True)
+            return [*BROWSER_CMD, url]
+
+    return list(BROWSER_CMD)
+
+
+def launch(cmd: list[str], dry_run: bool = False) -> int:
+    if dry_run:
+        print(json.dumps(cmd))
+        return 0
+    subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Smart opener for URLs, paths, and text")
+    parser.add_argument(
+        "--brave-primary",
+        action="store_true",
+        help="Open fresh primary selection URL in Brave Origin, else launch Brave Origin",
+    )
+    parser.add_argument(
+        "--ttl",
+        type=float,
+        default=15.0,
+        help="Primary selection freshness TTL in seconds (default: 15)",
+    )
+    parser.add_argument("--stdin", action="store_true", help="Read payload from stdin")
+    parser.add_argument("--clipse-recorded", help="Load payload from clipse history by recorded timestamp")
+    parser.add_argument("--dry-run", action="store_true", help="Print resolved command as JSON without launching")
+    parser.add_argument("target", nargs="?", help="URL, path, or text chunk to open")
+    args = parser.parse_args()
+
+    if args.brave_primary:
+        cmd = handle_brave_primary(args.ttl, dry_run=args.dry_run)
+        return launch(cmd, dry_run=args.dry_run)
+
+    payload: str | None = None
+    if args.clipse_recorded:
+        payload = read_clipse_entry(args.clipse_recorded)
+    elif args.stdin:
+        payload = sys.stdin.read()
+    elif args.target is not None:
+        payload = args.target
+
+    if payload is None or payload == "":
+        return 1
+
+    cmd = command_for_payload(payload, dry_run=args.dry_run)
+    return launch(cmd, dry_run=args.dry_run)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

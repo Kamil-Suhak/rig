@@ -116,9 +116,11 @@ latest="$(gh release view --repo google-antigravity/antigravity-cli --json tagNa
 latest="${latest#v}"
 
 installed="$(pacman -Q antigravity-cli 2>/dev/null | awk '{print $2}' | cut -d- -f1 || true)"
+installed="${installed%%_*}"
 pkgbuild_ver=""
 if [[ -f "$pkgbuild" ]]; then
   pkgbuild_ver="$(sed -n 's/^pkgver=//p' "$pkgbuild" | head -n1)"
+  pkgbuild_ver="${pkgbuild_ver%%_*}"
 fi
 current="${installed:-${pkgbuild_ver:-none}}"
 
@@ -184,7 +186,7 @@ else
 fi
 
 echo "Updating antigravity-cli: $current -> $latest"
-sed -i "s/^pkgver=.*/pkgver=${latest}/" "$pkgbuild"
+sed -i "s/^pkgver=.*/pkgver=${latest}_9999999999999999/" "$pkgbuild"
 sed -i "s/^pkgrel=.*/pkgrel=1/" "$pkgbuild"
 
 cd "$pkg_dir"

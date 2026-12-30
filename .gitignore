@@ -22,3 +22,6 @@ clipboard_history.json
 clipse.log
 tmp_files/
 soloist_credentials.yml
+
+# Nushell runtime history files
+configs/nushell/history.*

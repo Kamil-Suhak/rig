@@ -143,6 +143,18 @@
       "category": "Shell"
     },
     {
+      "id": "Nushell",
+      "arch": "nushell",
+      "name": "Nushell",
+      "category": "Shell"
+    },
+    {
+      "id": "Carapace",
+      "arch": "carapace-bin",
+      "name": "Carapace Completions",
+      "category": "Shell"
+    },
+    {
       "id": "Zoxide",
       "arch": "zoxide",
       "name": "zoxide (Smart cd)",

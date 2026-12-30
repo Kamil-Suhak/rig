@@ -114,6 +114,11 @@
           "localTarget": "~/.config/helix"
         },
         {
+          "name": "nushell",
+          "repoSubpath": "nushell",
+          "localTarget": "~/.config/nushell"
+        },
+        {
           "name": "ghostty",
           "repoSubpath": "ghostty",
           "localTarget": "~/.config/ghostty"

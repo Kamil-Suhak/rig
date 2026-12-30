@@ -1536,6 +1536,20 @@ Scope {
 
         if (activeMode === "cb" && it.rawItem) {
             var fp = String(it.rawItem.filePath || "")
+            if (actionName === "open") {
+                if (fp !== "" && fp !== "null") {
+                    spawnCmd(["python3", dockScope.rigBin + "/smart-open", String(it.copyPath || fp)])
+                } else {
+                    var val = String(it.rawItem.value || "")
+                    if (val.length > 65536 && it.rawItem.recorded) {
+                        spawnCmd(["python3", dockScope.rigBin + "/smart-open", "--clipse-recorded", String(it.rawItem.recorded)])
+                    } else {
+                        spawnCmd(["python3", dockScope.rigBin + "/smart-open", "--", val])
+                    }
+                }
+                closeDock()
+                return
+            }
             if (fp !== "" && fp !== "null") {
                 if (actionName === "copy_path") {
                     spawnCmd(["wl-copy", String(it.copyPath || fp)])
@@ -1990,6 +2004,13 @@ Scope {
                             if (ev.key === Qt.Key_Backspace && dockScope.commandVerb !== "" && dockInput.text === "") {
                                 dockScope.query = ""
                                 dockScope.selectedIndex = 0
+                                ev.accepted = true
+                                return
+                            }
+                            if (dockScope.activeMode === "cb" && ev.key === Qt.Key_O && dockScope.items.length > 0
+                                && (((ev.modifiers & (Qt.ControlModifier | Qt.AltModifier)) !== 0)
+                                    || ((ev.modifiers === Qt.NoModifier) && dockScope.activeFilter === ""))) {
+                                dockScope.activateItem("open")
                                 ev.accepted = true
                                 return
                             }

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Global pre-push hook (installed via ~/.git-hooks); currently scoped strictly to rig.
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+rig_root="${RIG_ROOT:-$HOME/code/projects/rig}"
+[[ -n "$repo_root" && "$repo_root" == "$rig_root" ]] || exit 0
+
+zero_sha="0000000000000000000000000000000000000000"
+ranges=()
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ -z "${local_sha:-}" || "$local_sha" == "$zero_sha" ]] && continue
+  if [[ "$remote_sha" == "$zero_sha" ]]; then
+    if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+      ranges+=("origin/main..${local_sha}")
+    else
+      ranges+=("${local_sha}^..${local_sha}")
+    fi
+  else
+    ranges+=("${remote_sha}..${local_sha}")
+  fi
+done
+
+[[ "${#ranges[@]}" -eq 0 ]] && exit 0
+
+helper="$rig_root/configs/bin/rig-doc-sync"
+[[ -x "$helper" ]] || exit 0
+
+for range in "${ranges[@]}"; do
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --quiet --collect \
+      --unit="rig-doc-sync-$$-$(date +%s%N | cut -c1-13)" \
+      --description="Async rig vault doc sync ($range)" \
+      python3 "$helper" --repo "$repo_root" --range "$range" >/dev/null 2>&1 || true
+  else
+    nohup python3 "$helper" --repo "$repo_root" --range "$range" >/dev/null 2>&1 &
+  fi
+done
+
+exit 0

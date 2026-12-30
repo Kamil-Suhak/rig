@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""Async post-push Obsidian vault documentation sync for rig.
+
+Flow:
+  1. Inspect git commit log + diff for the pushed range.
+  2. Ask Gemini Decisions (`call_gemini_decisions`) if vault docs need an update.
+  3. If yes, run `agy -p` in a persistent (auto-rotating) review conversation with
+     strictly scoped read/edit permissions on ~/notes/wiki/Projects/rig/ and
+     ~/notes/wiki/Hyprland Keybinds.md (shell commands and repo edits denied).
+  4. Send a desktop notification via `notify-send` with the summary.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _rig_common import call_gemini_decisions, load_gemini_api_key, resolve_state_home  # noqa: E402
+
+DECIDE_MAX_CHARS = 10_500
+AGY_DIFF_MAX_CHARS = 28_000
+DEFAULT_MAX_TURNS = 15
+
+SYSTEM_INSTRUCTIONS = """\
+You maintain the Obsidian vault documentation for the `rig` repository.
+Allowed files to update:
+- `/home/kamils/notes/wiki/Projects/rig/rig.md`
+- `/home/kamils/notes/wiki/Projects/rig/docs/*.md` (`Agents.md`, `Shell.md`, `Packages & Setup.md`, `Quickshell.md`, etc.)
+- `/home/kamils/notes/wiki/Hyprland Keybinds.md`
+
+Rules:
+- Read only the specific vault note(s) affected by the pushed diff and make minimal, accurate, concise updates matching existing style.
+- Never edit files inside `/home/kamils/code/projects/rig` and never run shell commands.
+- Do not invent features or rewrite unrelated sections. If nothing in the vault actually needs changing after inspecting the docs, make no edits and say "No vault doc changes needed."
+- Reply with a single concise 1-2 line summary listing the updated note basename(s) and what changed (this text is shown directly in a desktop notification).
+"""
+
+
+def run_git(repo: Path, *args: str) -> str:
+    res = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return res.stdout.strip()
+
+
+def notify(title: str, body: str, *, urgency: str = "normal") -> None:
+    if not shutil.which("notify-send"):
+        return
+    clean_body = " ".join(body.split())[:300]
+    subprocess.run(
+        ["notify-send", "-a", "rig-doc-sync", "-u", urgency, title, clean_body],
+        check=False,
+    )
+
+
+def load_state(state_file: Path) -> dict:
+    if not state_file.exists():
+        return {"conversation_id": "", "turns": 0, "generation": 0}
+    try:
+        data = json.loads(state_file.read_text(encoding="utf-8"))
+        conv_id = str(data.get("conversation_id") or "")
+        default_gen = 1 if conv_id else 0
+        return {
+            "conversation_id": conv_id,
+            "turns": int(data.get("turns") or 0),
+            "generation": int(data.get("generation") or default_gen),
+        }
+    except Exception:
+        return {"conversation_id": "", "turns": 0, "generation": 0}
+
+
+def save_state(state_file: Path, conversation_id: str, turns: int, generation: int) -> None:
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(
+        json.dumps(
+            {"conversation_id": conversation_id, "turns": turns, "generation": generation},
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def rename_conversation(conversation_id: str, title: str, cwd: Path) -> None:
+    res = subprocess.run(
+        ["agy", "-p", f"/rename {title}", "-r", conversation_id],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode == 0:
+        print(f"rig-doc-sync: renamed {conversation_id} -> '{title}'")
+    else:
+        err = (res.stderr or res.stdout or "").strip()
+        print(f"rig-doc-sync: warning: failed to rename {conversation_id}: {err}", file=sys.stderr)
+
+
+def clean_conversation(conversation_id: str) -> None:
+    res = subprocess.run(
+        ["agy", "conversations", "clean", "--yes", conversation_id],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode == 0:
+        print(f"rig-doc-sync: cleaned old conversation {conversation_id}")
+    else:
+        err = (res.stderr or res.stdout or "").strip()
+        print(f"rig-doc-sync: warning: failed to clean {conversation_id}: {err}", file=sys.stderr)
+
+
+def build_agy_settings(home: Path, repo: Path) -> str:
+    vault_rig = home / "notes" / "wiki" / "Projects" / "rig"
+    keybinds = home / "notes" / "wiki" / "Hyprland Keybinds.md"
+    settings = {
+        "permissions": {
+            "allow": [
+                f"read_file({vault_rig}/**)",
+                f"read_file({keybinds})",
+                f"read_file({repo}/**)",
+                f"edit_file({vault_rig}/**)",
+                f"edit_file({keybinds})",
+            ],
+            "deny": [
+                "command(*)",
+                f"edit_file({repo}/**)",
+            ],
+        }
+    }
+    return json.dumps(settings, separators=(",", ":"))
+
+
+def extract_agy_json(stdout: str) -> tuple[str, str]:
+    """Return (conversation_id, response_text) from `agy -p --output-format json`."""
+    raw = stdout.strip()
+    if not raw:
+        return "", ""
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return "", raw
+    conv_id = str(
+        data.get("conversation_id")
+        or data.get("conversationId")
+        or data.get("session_id")
+        or ""
+    )
+    text = str(
+        data.get("response")
+        or data.get("result")
+        or data.get("text")
+        or data.get("output")
+        or ""
+    ).strip()
+    return conv_id, text
+
+
+def invoke_agy(
+    *,
+    prompt: str,
+    settings_json: str,
+    cwd: Path,
+    conversation_id: str = "",
+    model: str = "gemini-helium-medium",
+) -> subprocess.CompletedProcess[str]:
+    cmd = [
+        "agy",
+        "-p",
+        prompt,
+        "--output-format",
+        "json",
+        "--model",
+        model,
+        "--mode",
+        "accept-edits",
+        "--print-timeout",
+        "180s",
+        "--settings",
+        settings_json,
+    ]
+    if conversation_id:
+        cmd.extend(["-r", conversation_id])
+    return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, check=False)
+
+
+def should_update_docs(commits: str, stat: str, diff_text: str, api_key: str) -> tuple[bool, float]:
+    snippet = f"Commits:\n{commits}\n\nDiff stat:\n{stat}\n\nDiff:\n{diff_text}"
+    if len(snippet) > DECIDE_MAX_CHARS:
+        snippet = snippet[:DECIDE_MAX_CHARS] + "\n...[truncated]"
+    questions = {
+        "verdict": {
+            "type": "choice",
+            "instructions": (
+                "Return 'yes' only if these rig repository changes add, remove, or meaningfully change "
+                "user-facing CLI commands, shell config, Hyprland keybinds, packages, systemd services, "
+                "or architecture/invariants that should be documented in the Obsidian wiki. "
+                "Return 'no' for trivial fixes, refactors, styling tweaks, tests, or doc-only changes."
+            ),
+            "criteria": {
+                "yes": "User-facing behavior, commands, keybinds, packages, or architecture changed and wiki docs should be updated.",
+                "no": "Internal refactor, tiny bugfix, test-only, or doc-only change that does not need a wiki update.",
+            },
+        }
+    }
+    res = call_gemini_decisions(snippet, questions, api_key=api_key, timeout=45.0)
+    verdict = res["answers"]["verdict"]
+    choice = str(verdict.get("choice", "no")).strip().lower()
+    conf = float(verdict.get("confidence", 0.0))
+    return choice == "yes", conf
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Async rig vault doc sync triggered by git pre-push.")
+    parser.add_argument("--repo", default=str(Path.home() / "code" / "projects" / "rig"))
+    parser.add_argument("--range", required=True, help="Git commit range (e.g. origin/main..HEAD)")
+    parser.add_argument("--model", default=os.environ.get("RIG_DOC_SYNC_MODEL", "gemini-helium-medium"))
+    parser.add_argument("--max-turns", type=int, default=int(os.environ.get("RIG_DOC_SYNC_MAX_TURNS", str(DEFAULT_MAX_TURNS))))
+    parser.add_argument("--dry-run", action="store_true", help="Run decide gate only; do not invoke agy")
+    parser.add_argument("--force", action="store_true", help="Skip decide gate and run agy directly")
+    args = parser.parse_args(argv)
+
+    repo = Path(args.repo).expanduser().resolve()
+    home = Path.home()
+    vault_rig = home / "notes" / "wiki" / "Projects" / "rig"
+    if not vault_rig.is_dir():
+        return 0
+
+    lock_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
+    lock_path = lock_dir / "rig-doc-sync.lock"
+    with lock_path.open("w", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+
+        commits = run_git(repo, "log", "--oneline", args.range)
+        stat = run_git(repo, "diff", "--stat", args.range)
+        if not commits or not stat:
+            print(f"rig-doc-sync: no commits or diff in range {args.range}; skipping.")
+            return 0
+
+        diff_text = run_git(repo, "diff", args.range, "--", ".", ":(exclude)docs/SYSTEM_MAP.md")
+        if not diff_text:
+            print(f"rig-doc-sync: only docs/SYSTEM_MAP.md changed in {args.range}; skipping.")
+            return 0
+
+        commit_lines = commits.splitlines()
+        print(f"rig-doc-sync: repo={repo} range={args.range} ({len(commit_lines)} commit(s), {len(diff_text)} diff chars)")
+        for line in commit_lines:
+            print(f"  commit: {line}")
+        for line in stat.splitlines():
+            print(f"  stat:   {line}")
+
+        if not args.force:
+            api_key = load_gemini_api_key()
+            if not api_key:
+                print("rig-doc-sync: GEMINI_API_KEY not set; skipping.", file=sys.stderr)
+                return 0
+            t0 = time.monotonic()
+            try:
+                needs_update, conf = should_update_docs(commits, stat, diff_text, api_key)
+            except Exception as exc:
+                print(f"rig-doc-sync: decide failed after {time.monotonic() - t0:.1f}s: {exc}", file=sys.stderr)
+                return 1
+            verdict_str = "YES" if needs_update else "NO"
+            trunc_note = f" (truncated to {DECIDE_MAX_CHARS} chars)" if len(diff_text) > DECIDE_MAX_CHARS else ""
+            print(f"rig-doc-sync: decide -> {verdict_str} ({round(conf * 100)}%) in {time.monotonic() - t0:.1f}s{trunc_note}")
+            if not needs_update:
+                print("rig-doc-sync: no vault doc update required; exiting.")
+                return 0
+        else:
+            print("rig-doc-sync: --force set; skipping decide gate.")
+
+        state_file = resolve_state_home() / "doc-sync-state.json"
+        state = load_state(state_file)
+        prev_conv_id = state["conversation_id"]
+        conv_id = prev_conv_id
+        turns = state["turns"]
+        generation = state["generation"]
+        rotate = (not conv_id) or (turns >= args.max_turns)
+        if rotate:
+            reason = "no existing conversation" if not conv_id else f"reached max turns ({turns}/{args.max_turns})"
+            conv_id = ""
+            turns = 0
+            generation += 1
+            title = f"rig doc sync review agent #{generation}"
+            clean_note = f", will clean {prev_conv_id}" if prev_conv_id else ""
+            print(f"rig-doc-sync: conversation -> new '{title}' ({reason}{clean_note})")
+        else:
+            title = f"rig doc sync review agent #{generation}"
+            print(f"rig-doc-sync: conversation -> resume {conv_id} ('{title}', turn {turns + 1}/{args.max_turns})")
+
+        agy_diff = diff_text[:AGY_DIFF_MAX_CHARS]
+        if len(diff_text) > AGY_DIFF_MAX_CHARS:
+            agy_diff += "\n...[truncated]"
+
+        payload = f"Pushed range: {args.range}\n\nCommits:\n{commits}\n\nDiff stat:\n{stat}\n\nDiff:\n{agy_diff}"
+        prompt = f"{SYSTEM_INSTRUCTIONS}\n\n{payload}" if not conv_id else payload
+        settings_json = build_agy_settings(home, repo)
+
+        print(
+            f"rig-doc-sync: agy target -> model={args.model} cwd={vault_rig} "
+            f"prompt_chars={len(prompt)} (system_prompt={'included' if not conv_id else 'reused'})"
+        )
+        print(
+            f"rig-doc-sync: permissions -> edit_file allowed: {vault_rig}/**, {home / 'notes/wiki/Hyprland Keybinds.md'} | "
+            f"denied: command(*), edit_file({repo}/**)"
+        )
+
+        if args.dry_run:
+            print("rig-doc-sync: --dry-run set; stopping before agy invocation.")
+            return 0
+
+        t1 = time.monotonic()
+        res = invoke_agy(
+            prompt=prompt,
+            settings_json=settings_json,
+            cwd=vault_rig,
+            conversation_id=conv_id,
+            model=args.model,
+        )
+        # If resuming a stale/deleted conversation failed, retry once with a fresh one.
+        created_new = not conv_id
+        if res.returncode != 0 and conv_id:
+            print(f"rig-doc-sync: resume of {conv_id} failed (rc={res.returncode}); retrying in fresh conversation.", file=sys.stderr)
+            prev_conv_id = conv_id
+            conv_id = ""
+            turns = 0
+            generation += 1
+            title = f"rig doc sync review agent #{generation}"
+            created_new = True
+            res = invoke_agy(
+                prompt=f"{SYSTEM_INSTRUCTIONS}\n\n{payload}",
+                settings_json=settings_json,
+                cwd=vault_rig,
+                conversation_id="",
+                model=args.model,
+            )
+
+        elapsed = time.monotonic() - t1
+        if res.returncode != 0:
+            err = (res.stderr or res.stdout or "unknown error").strip()
+            print(f"rig-doc-sync: agy failed in {elapsed:.1f}s (rc={res.returncode}): {err}", file=sys.stderr)
+            notify("Rig doc sync failed", err, urgency="critical")
+            return 1
+
+        new_conv_id, summary = extract_agy_json(res.stdout)
+        saved_id = new_conv_id or conv_id
+        if created_new and saved_id:
+            rename_conversation(saved_id, title, vault_rig)
+            if prev_conv_id and prev_conv_id != saved_id:
+                clean_conversation(prev_conv_id)
+        save_state(state_file, saved_id, turns + 1, generation)
+        summary = summary or "Vault docs reviewed."
+        print(f"rig-doc-sync: agy finished in {elapsed:.1f}s (conv={saved_id or 'unknown'}, '{title}', turn={turns + 1}/{args.max_turns})")
+        print(f"rig-doc-sync: summary -> {summary}")
+        if "no vault doc changes needed" not in summary.lower():
+            notify("Rig vault docs updated", summary)
+            print("rig-doc-sync: notification sent.")
+        else:
+            print("rig-doc-sync: no doc changes made; notification skipped.")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
